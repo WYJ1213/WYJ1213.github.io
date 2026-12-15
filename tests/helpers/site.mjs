@@ -260,7 +260,7 @@ export function v2Texts(copy = loadCopy()) {
     r.title, r.heading, r.subtitle, r.download, r.openPdf, ...r.cards.map((x) => x.title), r.previewAlt,
     c.title, c.heading, c.subtitle, c.kicker, c.email, c.copyButton, c.mailtoButton, c.copySuccess, c.copyFailure, c.lighthouseCaption,
     ...c.links.flatMap((l) => [l.title, l.text]), c.crewCaption,
-    h.title, h.heading, h.subtitle, h.kicker, h.gameTitle, h.gameText, h.launch, h.comingSoon, h.crewCaption,
+    h.title, h.heading, h.subtitle, h.kicker, h.gameTitle, h.gameText, h.launch, h.crewCaption, // B plan 4.10: comingSoon removed
   ])];
 }
 

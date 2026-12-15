@@ -47,8 +47,8 @@ export const CONTACT_DECORATIONS = [
   { selector: '[data-morse-code]', pattern: MORSE_CODE_PATTERN, count: 1 },
 ];
 
-// T24: the 4.1 Harbour texts in order.
-export const HARBOUR_LINES = [H.heading, H.subtitle, H.kicker, H.gameTitle, H.gameText, H.launch, H.comingSoon, H.crewCaption];
+// T24: the 4.1 Harbour texts in order (naval game B plan 4.10 item 2: new status sentence, "coming soon" removed).
+export const HARBOUR_LINES = [H.heading, H.subtitle, H.kicker, H.gameTitle, H.gameText, H.launch, H.crewCaption];
 export const HARBOUR_DECORATIONS = [{ selector: '[data-badge]', texts: [H.badge] }];
 
 // Home page: every T2 expected line in document order (used by T16 (2)).

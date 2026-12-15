@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const query = "(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)";
 
@@ -13,6 +13,16 @@ function subscribe(update: () => void) {
 export function Viola() {
   const enabled = useSyncExternalStore(subscribe, () => matchMedia(query).matches, () => false);
   const ref = useRef<SVGSVGElement>(null);
+  const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    function gameChanged(event: Event) {
+      const playing = (event as CustomEvent<{ active: boolean }>).detail?.active;
+      if (typeof playing === "boolean") setActive(playing);
+    }
+    window.addEventListener("naval-game:active", gameChanged);
+    return () => window.removeEventListener("naval-game:active", gameChanged);
+  }, []);
 
   useEffect(() => {
     const svg = ref.current;
@@ -54,7 +64,7 @@ export function Viola() {
   }, [enabled]);
 
   return !enabled ? null : (
-    <svg data-viola ref={ref} viewBox="0 0 22 46" aria-hidden="true">
+    <svg data-viola data-game-active={active || undefined} ref={ref} viewBox="0 0 22 46" aria-hidden="true">
     <defs><linearGradient id="vw" x1="0" x2="1"><stop offset="0" stopColor="#B5652E"/><stop offset=".5" stopColor="#E39A55"/><stop offset="1" stopColor="#9A4F22"/></linearGradient></defs>
     <path d="M11 18c-3.6 0-6.2 1.6-6.2 4.4 0 1.6 1 2.4 1 3.6s-1.8 1.8-1.8 4.4c0 3.8 3 6.2 7 6.2s7-2.4 7-6.2c0-2.6-1.8-3.2-1.8-4.4s1-2 1-3.6C17.2 19.6 14.6 18 11 18z" fill="url(#vw)" stroke="#5A2C10" strokeWidth=".6"/>
     <path d="M8.2 27.2c.8.6.8 1.8 0 2.4M13.8 27.2c-.8.6-.8 1.8 0 2.4" stroke="#3A1A08" strokeWidth=".7" fill="none"/>

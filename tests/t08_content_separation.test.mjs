@@ -105,7 +105,7 @@ test('T8 helper: plan v7 literal rule (whole-literal equality, >= 2 whole words,
 
 test('T8 (plan v2-6) the protected list contains all 4.1 texts (fixture groups nav, quote, subtitles, offDuty, chibi, resumePage, contactPage, harbourPage)', () => {
   const v2 = v2Texts(copy);
-  for (const t of [copy.quote.text, copy.contactPage.copyFailure, copy.chibi.roles[0].label, copy.harbourPage.comingSoon, copy.nav.crestLabel, copy.resumePage.previewAlt]) {
+  for (const t of [copy.quote.text, copy.contactPage.copyFailure, copy.chibi.roles[0].label, copy.harbourPage.gameText, copy.nav.crestLabel, copy.resumePage.previewAlt]) {
     assert.ok(v2.includes(t) && TEXTS.includes(t), `missing ${JSON.stringify(t)}`);
   }
   assert.equal(v2.filter((t) => t.startsWith('Play an animation: ')).length, 9, 'nine chibi aria-labels');

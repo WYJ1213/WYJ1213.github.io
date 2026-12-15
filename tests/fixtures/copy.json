@@ -370,15 +370,14 @@
     "morseReduced": "•••• • •—•• •—•• ———"
   },
   "harbourPage": {
-    "source": "plan v2-6 section 4.1",
+    "source": "plan v2-6 section 4.1; gameText (site.harbourPage.status) changed and comingSoon (site.harbourPage.soon) removed by naval game B plan 4.10 item 2 (B7)",
     "title": "Harbour | Yanjie (Stephen) Wen",
     "heading": "Harbour",
     "subtitle": "Off duty. A small naval skirmish on the same radar.",
     "kicker": "CIC · Harbour",
     "gameTitle": "Naval skirmish",
-    "gameText": "The game is still being built. Check back soon.",
+    "gameText": "Four ships a side, about a minute a match.",
     "launch": "Launch",
-    "comingSoon": "coming soon",
     "crewCaption": "The captain is at the helm. The lookout is waiting for a fight.",
     "badge": "⚓",
     "absent": [

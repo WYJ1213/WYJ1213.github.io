@@ -129,9 +129,8 @@ const content = {
     subtitle: "Off duty. A small naval skirmish on the same radar.",
     kicker: "CIC · Harbour",
     gameTitle: "Naval skirmish",
-    status: "The game is still being built. Check back soon.",
+    status: "Four ships a side, about a minute a match.",
     launch: "Launch",
-    soon: "coming soon",
     crew: "The captain is at the helm. The lookout is waiting for a fight.",
   },
   notFound: {

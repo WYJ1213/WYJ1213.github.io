@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:naval-test": "NEXT_PUBLIC_NAVAL_TEST=1 next build && rm -rf out-naval-test && mv out out-naval-test",
     "start": "next start",
     "lint": "eslint",
     "test": "node --test tests/"

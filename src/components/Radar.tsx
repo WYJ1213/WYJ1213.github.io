@@ -15,6 +15,7 @@ export function Radar() {
     if (!context) return;
     const render = createRadar(context);
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    let active = false;
     let frame = 0, frames = 0, previous = 0;
 
     function draw(time: number) {
@@ -42,7 +43,7 @@ export function Radar() {
     function refresh() {
       cancelAnimationFrame(frame);
       previous = 0;
-      if (document.visibilityState === "hidden") {
+      if (active || document.visibilityState === "hidden") {
         canvas.dataset.state = "paused";
         return;
       }
@@ -50,15 +51,23 @@ export function Radar() {
       draw(performance.now());
     }
     function viewportChanged() {
-      if (motion.matches && document.visibilityState !== "hidden") draw(performance.now());
+      if (!active && motion.matches && document.visibilityState !== "hidden") draw(performance.now());
+    }
+    function gameChanged(event: Event) {
+      const playing = (event as CustomEvent<{ active: boolean }>).detail?.active;
+      if (typeof playing !== "boolean") return;
+      active = playing;
+      refresh();
     }
     redraw.current = refresh;
+    window.addEventListener("naval-game:active", gameChanged);
     window.addEventListener("resize", viewportChanged);
     window.addEventListener("scroll", viewportChanged, { passive: true });
     motion.addEventListener("change", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       cancelAnimationFrame(frame);
+      window.removeEventListener("naval-game:active", gameChanged);
       window.removeEventListener("resize", viewportChanged);
       window.removeEventListener("scroll", viewportChanged);
       motion.removeEventListener("change", refresh);

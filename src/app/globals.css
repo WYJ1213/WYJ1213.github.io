@@ -658,6 +658,7 @@ h2 { font: 700 40px var(--serif); color: #EEF4FA; margin-bottom: 22px; }
   30% { opacity: 1; }
   100% { opacity: 0; transform: translate(16px,-34px); }
 }
+[data-viola][data-game-active] { display: none; }
 [data-viola] {
   position: fixed;
   left: 0;
@@ -840,6 +841,14 @@ h2 { font: 700 40px var(--serif); color: #EEF4FA; margin-bottom: 22px; }
   display: grid;
   place-items: center;
 }
+.game[data-launched] { overflow: visible; }
+@media (pointer: coarse) and (min-aspect-ratio: 1/1) {
+  /* Keep the menu's space while the fullscreen game is portaled to body. */
+  .game[data-launched] { min-height: calc(100dvh + 2px); }
+}
+.game[data-launched] > .gscope, .game[data-launched] > .gc { display: none; }
+.gin .big.dim { opacity: .5; cursor: default; box-shadow: none; }
+.game > .gc { pointer-events: none; }
 .gscope {
   position: absolute;
   width: 62%;
@@ -859,8 +868,6 @@ h2 { font: 700 40px var(--serif); color: #EEF4FA; margin-bottom: 22px; }
 .gin h2 { font: 700 40px var(--serif); color: #EEF4FA; margin: 6px 0; }
 .gin p:not(.ck) { color: #A9BFD3; }
 .gin .big { margin-top: 18px; }
-.big.dim { background: #8FA6BC; box-shadow: none; cursor: default; }
-.big small { font: 12px ui-monospace,monospace; letter-spacing: 1px; }
 .gc { position: absolute; width: 26px; height: 26px; border: 2px solid #9FE3FF; }
 .gc.tl { left: 12px; top: 12px; border-right: 0; border-bottom: 0; }
 .gc.tr { right: 12px; top: 12px; border-left: 0; border-bottom: 0; }

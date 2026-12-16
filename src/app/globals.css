@@ -52,7 +52,8 @@ body:has(#hero) [data-radar].past-hero { opacity: .55; }
 }
 .wrapper { position: relative; z-index: 2; max-width: 1160px; margin: 0 auto; padding: 0 32px; }
 nav {
-  margin-top: 20px;
+  --nav-gap: 20px;
+  margin-top: var(--nav-gap);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -63,6 +64,23 @@ nav {
   color: #fff;
   backdrop-filter: blur(6px);
 }
+html:has(nav[data-scroll-nav]):not(:has(nav[data-scroll-nav] :focus-visible)):not(:has([data-naval-game])) {
+  scroll-padding-top: var(--nav-offset);
+}
+body:not(:has([data-naval-game])) nav[data-scroll-nav] {
+  position: sticky;
+  top: var(--nav-gap);
+  z-index: 10;
+}
+/* Restore link geometry before native focus scrolling, even mid-transition. */
+body:not(:has([data-naval-game])) nav[data-scroll-nav][data-animate]:not(:has(:focus-visible)) {
+  transition: transform .18s ease-out;
+}
+body:not(:has([data-naval-game])) nav[data-scroll-nav][data-collapsed]:not(:has(:focus-visible)) {
+  transform: translateY(calc(-100% - var(--nav-gap) - 16px));
+  pointer-events: none;
+}
+main[tabindex="-1"]:focus { outline: none; }
 nav .brand { display: flex; gap: 10px; align-items: center; }
 nav [data-crest] { width: 64px; height: 48px; transition: transform .3s; }
 nav .routes { display: flex; gap: 22px; color: #CBD5E1; flex-wrap: wrap; }
@@ -899,7 +917,7 @@ h2 { font: 700 40px var(--serif); color: #EEF4FA; margin-bottom: 22px; }
 }
 @media (max-width:660px) {
   .wrapper { padding-inline: 20px; }
-  nav { flex-direction: column; gap: 6px; padding: 8px 12px; margin-top: 12px; }
+  nav { flex-direction: column; gap: 6px; padding: 8px 12px; --nav-gap: 12px; }
   nav .brand [data-crest] { width: 46px; height: 35px; }
   nav .routes { width: 100%; gap: 6px; justify-content: space-between; font-size: 14px; }
   .hero { padding-top: 28px; }

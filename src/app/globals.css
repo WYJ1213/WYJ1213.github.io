@@ -67,7 +67,7 @@ nav {
 html:has(nav[data-scroll-nav]):not(:has(nav[data-scroll-nav] :focus-visible)):not(:has([data-naval-game])) {
   scroll-padding-top: var(--nav-offset);
 }
-body:not(:has([data-naval-game])) nav[data-scroll-nav] {
+body:not(:has([data-naval-game])) nav[data-scroll-nav]:is([data-pinned], :has(:focus-visible)) {
   position: sticky;
   top: var(--nav-gap);
   z-index: 10;

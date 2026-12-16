@@ -148,6 +148,16 @@ describe('T31 A1 nav auto-hide before load (images held), scrollTo steps', { con
         const { page, context, held } = await openHeld(path, vp);
         try {
           await assertHeldPrecondition(page, held, `A1 ${path} ${vpName(vp)}`);
+          // Fit plan round 2: /resume/ now fits one screen, so a fixed 2000 px spacer at the end of main keeps the
+          // scroll precondition independent of the page height (assertions unchanged).
+          if (path === '/resume/') {
+            await page.evaluate(() => {
+              const d = document.createElement('div');
+              d.setAttribute('data-t31-spacer', '');
+              d.style.height = '2000px';
+              document.querySelector('main').appendChild(d);
+            });
+          }
           await downThenUp(page, held, `A1 ${path} ${vpName(vp)}`,
             (to) => scrollSteps(page, to),
             (from) => scrollSteps(page, from - 80));

@@ -1,6 +1,6 @@
 // Stage B2, GB3 own-ship panel and roster (B plan section 3.1 and section 5, 12:56 UTC addendum). ASCII-only.
 // Panel [data-hud="own"]: class name, hp text and meter, gun reload meter ("Guns"), special meter (DD Torpedoes,
-// CA Radar; none on BB) with data-ready at 100; every value is checked against the formula applied to getState().
+// CA Radar; none on BB) with data-ready (v26, C2.3: specialCd === 0; was: meter at 100); every value is checked against the formula applied to getState().
 // Roster [data-roster]: 8 [data-roster-ship] matching getState() ids and teams; in a watch match advanced past the
 // first sinkings, data-sunk = !alive for every ship, green data-hp = hp/maxHp (2 decimals); red data-hp is the
 // hp/maxHp when the ship was last visible to green (checked against a per-window Node replay, see below).
@@ -33,7 +33,8 @@ function panelProblems(panel, s, label) {
     const sp = panel.special;
     const want = meterValue(1 - p.specialCd / E.SPECIAL_COOLDOWN[spec.special]);
     if (!sp || JSON.stringify([sp.role, sp.min, sp.max, sp.now]) !== JSON.stringify(['meter', '0', '100', String(want)])) out.push(`special ${JSON.stringify(sp)}, expected now ${want} (specialCd ${p.specialCd})`);
-    else if ((sp.ready === 'true') !== (want === 100)) out.push(`special data-ready ${JSON.stringify(sp.ready)} at ${want}`);
+    // v26 (C plan v3.9 C2.3): ready means specialCd === 0, not the rounded meter value (was `want === 100`).
+    else if ((sp.ready === 'true') !== (p.specialCd === 0)) out.push(`special data-ready ${JSON.stringify(sp.ready)} at ${want} (specialCd ${p.specialCd})`);
   } else if (panel.special) out.push(`${p.cls} has no special but [data-hud="special"] exists`);
   out.push(...gearRowProblems(panel.gear, p.gear, B2_HUD.speed)); // B plan 4.4 gear row (13:45 UTC)
   return out.map((x) => `${label}: ${x}`);

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { closeAll, naval, waitPhase, tabReach, rootFocus, TAB_KEY } from './helpers/browser.mjs';
 import { openMenu, readMenu, clicks, SHIP, ACT, slotSel, startMatch } from './helpers/menu.mjs';
-import { allGameTexts, loadSiteGameTexts } from './helpers/copy_expected.mjs';
+import { allGameTexts, loadSiteGameTexts, loadGameCopy, c2PlanWordTexts } from './helpers/copy_expected.mjs';
 
 test('B2 GT13 menu: Space and Enter on a focused (not selected) ship button activate it', async () => {
   const { page, context } = await openMenu();
@@ -72,7 +72,9 @@ async function foreignTexts(page, texts) {
 test('B2 2.5 visible texts in the menu, HUD, pause layer and end layer all come from GAME_COPY or the two site texts of B plan 4.3 (site.harbourPage.gameTitle, .launch) (numbers, m:ss and separators excepted)', async () => {
   const site = await loadSiteGameTexts();
   const { page, context } = await openMenu();
-  const texts = [...allGameTexts(), site.gameTitle, site.launch];
+  // v26 (C plan v3.9 C2.2 / C2.4): plus the GAME_COPY texts made only of C2 plan words (keycaps, key plaque rows,
+  // Aim assist On / Off), whose copy.ts keys the plan leaves open (b3_gt10_copy_exact limits them to those words).
+  const texts = [...allGameTexts(), ...c2PlanWordTexts(await loadGameCopy()), site.gameTitle, site.launch];
   try {
     const bad = {};
     bad.menu = await foreignTexts(page, texts);

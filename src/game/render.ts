@@ -1,4 +1,4 @@
-import { createRng, DT, SHIP_SPECS, SWEEP_PERIOD, visibility, WORLD_H, WORLD_W,
+import { aimPoint, DD_TORPEDO, RADAR, SPECIAL_COOLDOWN, createRng, DT, SHIP_SPECS, SWEEP_PERIOD, visibility, WORLD_H, WORLD_W,
   type MatchState, type Ship } from './engine'
 import { GAME_COPY } from './copy'
 import { glyph, SHP } from './icons'
@@ -214,7 +214,7 @@ export class Scene {
     }
   }
 
-  draw(canvas: HTMLCanvasElement, s: MatchState, reduced: boolean, aim?: { angle: number, dim: boolean }) {
+  draw(canvas: HTMLCanvasElement, s: MatchState, reduced: boolean, ui: Overlay, aim?: { angle: number, dim: boolean }) {
     const { unitPx, shipScale } = renderInfo(canvas)
     if (!unitPx) return
     const ratio = unitPx * Math.min(devicePixelRatio, 2)
@@ -273,5 +273,157 @@ export class Scene {
       }
       c.restore()
     }
+    c.save()
+    c.scale(1 / unitPx, 1 / unitPx)
+    drawOverlay(c, s, unitPx, ui, reduced)
+    c.restore()
+    return true
   }
+}
+
+export type Overlay = {
+  mode: 'mouse' | 'keyboard' | 'touch'
+  cursor: Point | null, fan: number | null, assist: boolean, flash: number, lock: number
+  active: boolean, items?: object[]
+}
+
+// Drawing and snapping share the same live contacts, never the fading hull cache.
+function targets(s: MatchState) {
+  const p = s.ships[0], gun = SHIP_SPECS[p.cls].gun
+  const seen = visibility(s, 'green')
+  return s.ships.flatMap(q => {
+    const distance = Math.hypot(q.x - p.x, q.y - p.y)
+    if (!gun || q.team === p.team || !seen.get(q.id) || distance > gun.range) return []
+    const lead = aimPoint(s, p.id, q.id)
+    return lead ? [{ q, distance, lead }] : []
+  })
+}
+
+export function snap(s: MatchState, point: Point, unit: number, drag: boolean) {
+  const p = s.ships[0], dx = point.x - p.x, dy = point.y - p.y
+  const choices = targets(s).flatMap(({ q, distance, lead }) => {
+    let d: number
+    if (drag) {
+      const t = ((lead.x-p.x)*dx + (lead.y-p.y)*dy) / (dx*dx + dy*dy)
+      if (t < 0) return []
+      d = Math.hypot(lead.x-p.x-dx*Math.min(t,1), lead.y-p.y-dy*Math.min(t,1))
+    } else {
+      d = Math.min(Math.hypot(q.x-point.x,q.y-point.y), Math.hypot(lead.x-point.x,lead.y-point.y))
+    }
+    return d*unit <= 40 ? [{ d, distance, lead, id: q.id }] : []
+  })
+  choices.sort((a,b) => a.d-b.d || (drag ? a.distance-b.distance : 0) || a.id-b.id)
+  return choices[0]?.lead ?? point
+}
+
+const pulseColor = '#FFD166' // Both fleets use gold, opposing radar at half opacity.
+function drawOverlay(c: Context, s: MatchState, u: number, ui: Overlay, reduced: boolean) {
+  const seen = visibility(s, 'green')
+  const local = (p: Point) => ({ x: p.x*u, y: p.y*u })
+  const { items } = ui
+  c.lineWidth = 1
+  c.strokeStyle = c.fillStyle = pulseColor
+  for (const q of s.ships) {
+    if (q.cls !== 'CA' || !seen.get(q.id)) continue
+    const left = Math.round((q.radarUntil-s.tick*DT)/DT)
+    if (left <= 0) continue
+    const age = Math.round(RADAR.duration/DT)-left
+    const period = Math.round(RADAR.pulseEvery/DT)
+    const t = age % period * DT / .8
+    const { x,y } = local(q), shipId = q.id, r = RADAR.range*u
+    const intensity = q.team === 'green' ? 1 : .5
+    c.globalAlpha = intensity*.25
+    ring(c,x,y,r)
+    if (process.env.NEXT_PUBLIC_NAVAL_TEST === '1') items?.push({ type:'radarRange', shipId,x,y,r,alpha:c.globalAlpha })
+    if (t < 1) {
+      c.globalAlpha = intensity*(1-t)
+      c.lineWidth = 2
+      ring(c,x,y,r*t)
+      c.lineWidth = 1
+      if (process.env.NEXT_PUBLIC_NAVAL_TEST === '1') items?.push({ type:'radarWave', shipId,wave:Math.floor(age/period),x,y,r:r*t,alpha:c.globalAlpha })
+    }
+    c.globalAlpha = intensity
+    const angle = age*DT*tau/2
+    ring(c,x,y-20,6)
+    c.beginPath()
+    c.moveTo(x,y-20)
+    c.arc(x,y-20,6,angle-.9,angle)
+    c.fill()
+    if (process.env.NEXT_PUBLIC_NAVAL_TEST === '1') items?.push({type:'radarIcon',shipId,x,y:y-20,angle})
+  }
+  const p = s.ships[0], { gun,special } = SHIP_SPECS[p.cls]
+  if (!ui.active || !gun || !p.alive || !p.isPlayer) return
+  c.globalAlpha = 1
+  c.strokeStyle = c.fillStyle = '#9FE3FF'
+  if (ui.fan !== null) {
+    const {x,y} = local(p), r = DD_TORPEDO.range*u, center = ui.fan
+    const half = (DD_TORPEDO.spacingDegrees+2)*Math.PI/180
+    const start = center-half, end = center+half
+    c.beginPath()
+    c.moveTo(x,y)
+    c.arc(x,y,r,start,end)
+    c.closePath()
+    c.globalAlpha = .22
+    c.fill()
+    c.globalAlpha = 1
+    c.stroke()
+    if (process.env.NEXT_PUBLIC_NAVAL_TEST === '1') items?.push({type:'torpedoFan',x,y,r,center,start,end})
+  }
+  if (ui.assist || ui.lock >= 0) for (const {q,lead} of targets(s)) {
+    const lineFrom = local(q), lineTo = local(lead), {x,y} = lineTo
+    if (q.id === ui.lock) ring(c,lineFrom.x,lineFrom.y,16)
+    if (!ui.assist) continue
+    c.setLineDash([3,4])
+    c.globalAlpha = .5
+    c.beginPath()
+    c.moveTo(lineFrom.x,lineFrom.y)
+    c.lineTo(x,y)
+    c.stroke()
+    c.setLineDash([])
+    c.globalAlpha = 1
+    c.beginPath()
+    c.moveTo(x,y-6)
+    c.lineTo(x+5,y)
+    c.lineTo(x,y+6)
+    c.lineTo(x-5,y)
+    c.closePath()
+    c.stroke()
+    if (process.env.NEXT_PUBLIC_NAVAL_TEST === '1') items?.push({type:'diamond',targetId:q.id,x,y,lineFrom,lineTo})
+  }
+  const origin = ui.mode === 'keyboard' ? {x:p.x*u+28,y:p.y*u-28} : ui.mode === 'mouse' && ui.cursor
+  if (!origin) return
+  const {x,y} = origin, start = -Math.PI/2
+  function arc(r:number,fraction:number,ready?:boolean) {
+    const end = start+tau*fraction
+    c.lineWidth = ready === undefined ? 2 : 1
+    c.globalAlpha = .2
+    ring(c,x,y,r)
+    c.globalAlpha = 1
+    if (fraction > 0) {
+      c.beginPath()
+      c.arc(x,y,r,start,end)
+      c.stroke()
+    }
+    if (process.env.NEXT_PUBLIC_NAVAL_TEST === '1') {
+      const geometry = {x,y,r,start,end,fraction}
+      items?.push(ready === undefined ? {type:'reloadRing',...geometry} : {type:'specialRing',...geometry,ready})
+    }
+  }
+  arc(17,1-p.reload/gun.reload)
+  if (special) arc(13,1-p.specialCd/SPECIAL_COOLDOWN[special],p.specialCd===0)
+  if (ui.mode !== 'mouse') return
+  const scale = reduced ? 1 : 1+.3*ui.flash, mode = ui.fan === null ? 'gun' : 'torpedo'
+  if (reduced && ui.flash > 0) c.strokeStyle = '#EEF4FA'
+  c.translate(x,y)
+  c.scale(scale,scale)
+  c.lineWidth = 1.6
+  c.beginPath()
+  if (mode === 'gun') {
+    c.moveTo(-8,0); c.lineTo(8,0)
+    c.moveTo(0,-8); c.lineTo(0,8)
+  } else for (const offset of [-4,0,4]) {
+    c.moveTo(offset,-6); c.lineTo(offset,6)
+  }
+  c.stroke()
+  if (process.env.NEXT_PUBLIC_NAVAL_TEST === '1') items?.push({type:'reticle',x,y,scale,mode})
 }

@@ -1,14 +1,15 @@
 // Stage B2, B plan section 3.1 (12:56 UTC addendum), no browser. ASCII-only.
 // - GT10 addition: GAME_COPY.hud.guns "Guns", GAME_COPY.hud.specials { torpedo: "Torpedoes", radar: "Radar pulse" } (B plan 4.4; was "Radar"),
 //   GAME_COPY.hud.speed "Speed" (B plan 4.4 gear row, 13:45 UTC), GAME_COPY.hud.gears ["R", "0", "1/2", "Full"] (14:33 UTC).
-// - New engine export SPECIAL_COOLDOWN (deep-frozen) = { torpedo: 8, radar: 15, planes: 12, subTorpedo: 10 }, equal to
-//   the cooldown the engine really applies: right after a special is used, specialCd equals the table value.
+// - New engine export SPECIAL_COOLDOWN (deep-frozen) = { torpedo: 8, radar: 20, planes: 8, subTorpedo: 10 } (C plan v3.1
+//   C1.6 / C1.7 changed radar 15 -> 20 and planes 12 -> 8), equal to the cooldown the engine really applies: right
+//   after a special is used, specialCd equals the table value.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadGameCopy, B2_HUD, A_GROUPS } from './helpers/copy_expected.mjs';
 import { E, inp, ship, isolate, setIslands, pin, refill, findMatch, reds } from './helpers/scenario.mjs';
 
-const WANT = { torpedo: 8, radar: 15, planes: 12, subTorpedo: 10 };
+const WANT = { torpedo: 8, radar: 20, planes: 8, subTorpedo: 10 }; // C plan v3.1 C1.6 / C1.7 (was radar 15, planes 12)
 
 test('B2 GT10 (3.1, 4.4) GAME_COPY.hud.guns, hud.specials, hud.speed and hud.gears equal the B plan; the A hud texts are unchanged', async () => {
   const C = await loadGameCopy();
@@ -21,7 +22,7 @@ test('B2 GT10 (3.1, 4.4) GAME_COPY.hud.guns, hud.specials, hud.speed and hud.gea
   for (const [k, v] of Object.entries(A_GROUPS.hud)) assert.equal(C.hud[k], v, `GAME_COPY.hud.${k}`);
 });
 
-test('B2 3.1 engine exports SPECIAL_COOLDOWN = { torpedo: 8, radar: 15, planes: 12, subTorpedo: 10 }, deep-frozen; keys are the SHIP_SPECS special names', () => {
+test('B2 3.1 engine exports SPECIAL_COOLDOWN = { torpedo: 8, radar: 20, planes: 8, subTorpedo: 10 } (C1.6 / C1.7), deep-frozen; keys are the SHIP_SPECS special names', () => {
   assert.ok(E.SPECIAL_COOLDOWN && typeof E.SPECIAL_COOLDOWN === 'object', 'engine.ts must export SPECIAL_COOLDOWN (B plan 3.1)');
   assert.deepEqual({ ...E.SPECIAL_COOLDOWN }, WANT);
   assert.ok(Object.isFrozen(E.SPECIAL_COOLDOWN), 'SPECIAL_COOLDOWN is not frozen');

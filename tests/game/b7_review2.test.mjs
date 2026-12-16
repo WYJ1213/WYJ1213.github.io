@@ -100,7 +100,10 @@ function menuState() {
   let menu = start;
   while (menu && menu !== root && !(menu.tagName === 'SECTION' && menu.querySelector(':scope > h2'))) menu = menu.parentElement;
   if (!start || !menu || menu === root) return { setup: 'no menu panel (section with an h2 child around button[data-action="start"])' };
-  const row = start.parentElement;
+  // v26 (C plan v3.9 C2.2): the keycaps join Set sail and Watch in one sticky bottom container, so the actions row is
+  // the sticky ancestor of Set sail inside the panel when there is one (was: always start.parentElement).
+  let row = start.parentElement;
+  for (let e = start.parentElement; e && e !== menu; e = e.parentElement) if (getComputedStyle(e).position === 'sticky') { row = e; break; }
   const a = document.activeElement;
   const cs = getComputedStyle(menu);
   const m = menu.getBoundingClientRect();
@@ -154,7 +157,10 @@ for (const size of [{ width: 1024, height: 768 }, { width: 1120, height: 800 }, 
       for (const p of s0.strip) problems.push(`scrollTop 0: ${p}`);
       // v23: the actions row looks like a footer: opaque background colour (alpha 1) and a top separator >= 1 px.
       const look = await o.page.evaluate(() => {
-        const row = window.__gh.root().querySelector('button[data-action="start"]').parentElement;
+        // v26 (C2.2): the sticky ancestor of Set sail inside the panel when there is one (as in menuState).
+        const start = window.__gh.root().querySelector('button[data-action="start"]');
+        let row = start.parentElement;
+        for (let e = start.parentElement; e && !(e.tagName === 'SECTION' && e.querySelector(':scope > h2')); e = e.parentElement) if (getComputedStyle(e).position === 'sticky') { row = e; break; }
         const cs = getComputedStyle(row);
         const c = cs.backgroundColor.trim();
         // alpha token: "rgba(r, g, b, a)", "... / a)" (a may be a percentage), "transparent"; otherwise 1.

@@ -182,10 +182,11 @@ const INIT = `
 // Open a page. Returns { page, context, errors, url }.
 // prod: true -> the production build (PROD_OUT), else the test build (OUT). javaScriptEnabled: false (v21) turns page
 // scripts off (page scripts do not run; page.evaluate still works).
-export async function openGame({ path: urlPath = devUrl(), size = { width: 1280, height: 800 }, touch = false, reducedMotion = 'no-preference', storage = null, initScript = null, expectStatus = 200, beforeGoto = null, prod = false, javaScriptEnabled = true } = {}) {
+export async function openGame({ path: urlPath = devUrl(), size = { width: 1280, height: 800 }, touch = false, reducedMotion = 'no-preference', storage = null, initScript = null, expectStatus = 200, beforeGoto = null, prod = false, javaScriptEnabled = true, dpr = null } = {}) {
   const { url: testUrl, browser } = await get();
   const url = prod ? await prodUrl() : testUrl;
-  const context = await browser.newContext({ ...deviceOptions(size, touch), reducedMotion, javaScriptEnabled });
+  // v27 (C2 v3.12 review): dpr overrides the device scale factor (mouse tests at DPR 2); null keeps deviceOptions.
+  const context = await browser.newContext({ ...deviceOptions(size, touch), ...(dpr ? { deviceScaleFactor: dpr } : {}), reducedMotion, javaScriptEnabled });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e && e.message ? e.message : e)));
@@ -257,6 +258,39 @@ export async function naval(page, name, ...args) {
 
 export const getState = (page) => naval(page, 'getState');
 
+// v27.1: wait until the page stops moving: window scroll position, the game root rect and the game canvas rect
+// unchanged for `quiet` ms (sampled every 25 ms). Measured on the baseline in WebKit at 1280x800: after the launch
+// reveal (scrollIntoView, scrollY 174) the page keeps scrolling by itself, 1 px about every 65 ms, to 171 within about
+// 320 ms (no script scroll call; Chromium settles within the first frames). Tests that measure the canvas once and then
+// aim the real mouse at client points would otherwise aim a few px off. Throws (setup) if the page does not settle.
+export async function waitLayoutStill(page, { quiet = 300, timeout = 4000 } = {}) {
+  const r = await page.evaluate(([q, t]) => new Promise((resolve) => {
+    const read = () => {
+      const out = [window.scrollX, window.scrollY];
+      for (const e of [document.querySelector('[data-naval-game]'), document.querySelector('canvas[data-naval-canvas]')]) {
+        if (!e) { out.push(null); continue; }
+        const b = e.getBoundingClientRect();
+        out.push(b.left, b.top, b.width, b.height);
+      }
+      return JSON.stringify(out);
+    };
+    const t0 = performance.now();
+    let last = read();
+    let since = t0;
+    const tick = () => {
+      const now = performance.now();
+      const cur = read();
+      if (cur !== last) { last = cur; since = now; }
+      if (now - since >= q) return resolve({ ok: true, ms: Math.round(now - t0) });
+      if (now - t0 >= t) return resolve({ ok: false, ms: Math.round(now - t0), last });
+      setTimeout(tick, 25);
+    };
+    setTimeout(tick, 25);
+  }), [quiet, timeout]);
+  if (!r.ok) throw new Error(`setup: the page layout did not stay still for ${quiet} ms within ${timeout} ms (last ${r.last})`);
+  return r.ms;
+}
+
 // Open the Harbour page of the test build with debug and launch=1 and wait for the wanted phase.
 export async function openDebug(params, opts = {}, wantPhase = 'playing') {
   const o = await openGame({ ...opts, path: devUrl({ launch: 1, debug: 1, ...params }) });
@@ -265,6 +299,8 @@ export async function openDebug(params, opts = {}, wantPhase = 'playing') {
     await waitPhase(o.page, wantPhase);
     const has = await o.page.evaluate(() => !!window.__naval);
     if (!has) throw new Error('window.__naval is missing after launch (2.4: testMode and debug=1)');
+    // v27.1: do not hand the page to the test while it is still scrolling (see waitLayoutStill).
+    await waitLayoutStill(o.page);
   } catch (e) {
     await o.context.close();
     throw e;

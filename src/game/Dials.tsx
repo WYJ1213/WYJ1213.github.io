@@ -1,25 +1,40 @@
-import type { CSSProperties } from 'react'
+import { useId } from 'react'
 import styles from './game.module.css'
 
-export function Dial({ kind, progress }: {
-  kind: 'fire' | 'torpedo' | 'radar', progress: number
+// A1 glass: fixed CSS pixel strokes on the 88px fire and 52px special faces.
+export function Dial({kind,progress,pressed,flash}: {
+  kind:'fire'|'torpedo'|'radar',progress:number,pressed:boolean,flash:boolean
 }) {
-  const arc = Math.max(0, Math.min(1, progress)) * 2 * Math.PI * 44
-  return <svg className={styles.dial} aria-hidden="true" viewBox="0 0 100 100"
-    style={{ '--arc': arc } as CSSProperties} fill="none" stroke="currentColor" strokeWidth="3">
-    <circle cx="50" cy="50" r="44" opacity=".2" />
-    <circle className={styles.arc} cx="50" cy="50" r="44" transform="rotate(-90 50 50)" />
-    <g strokeLinecap="round" strokeLinejoin="round">
-      {kind === 'fire' ? <>
-        <circle cx="50" cy="50" r="19" />
-        <path d="M50 22v17m0 22v17M22 50h17m22 0h17" />
-        <circle cx="50" cy="50" r="3" fill="currentColor" />
-      </> : kind === 'radar' ? <>
-        <circle cx="50" cy="50" r="26" />
-        <circle cx="50" cy="50" r="14" />
-        <path d="M50 50l19-19" />
-        <circle cx="33" cy="43" r="3" fill="currentColor" />
-      </> : <path strokeWidth="4" d="M38 54L60 32Q66 26 75 25Q74 34 68 40L46 62L32 68ZM41 59L26 74M31 51l-9 9M49 69l-9 9" />}
+  const id = useId(), r = kind === 'fire' ? 44 : 26
+  const acc = 'var(--acc, #9fe3ff)'
+  const cool = progress < 1
+  return <svg className={styles.dial} aria-hidden="true" viewBox={[-r,-r,r*2,r*2].join(' ')}
+    fill="none" stroke={acc} strokeLinecap="round" style={{overflow:'visible'}}>
+    <defs>
+      <radialGradient id={id+'f'} cy=".28" r=".8">
+        <stop stopColor="#1E4262" stopOpacity={pressed?.75:.62}/>
+        <stop offset="1" stopColor="#0B1726" stopOpacity={pressed?.8:.62}/>
+      </radialGradient>
+      <radialGradient id={id+'v'}>
+        <stop offset=".74" stopOpacity="0"/><stop offset="1" stopOpacity=".38"/>
+      </radialGradient>
+      <linearGradient id={id+'h'}>
+        <stop stopColor="#EEF4FA" stopOpacity="0"/><stop offset=".5" stopColor="#EEF4FA" stopOpacity=".6"/>
+        <stop offset="1" stopColor="#EEF4FA" stopOpacity="0"/>
+      </linearGradient>
+    </defs>
+    <circle r={r} fill={'url(#'+id+'f)'} stroke="none"/>
+    <circle r={r-.5} fill={'url(#'+id+'v)'} stroke="none"/>
+    <path d={`M${-r*.62} ${-r*.62}A${r*.88} ${r*.88} 0 0 1 ${r*.62} ${-r*.62}`} stroke={'url(#'+id+'h)'} strokeWidth="1.2"/>
+    <circle r={r} opacity=".28"/>
+    {progress > 0 && <circle r={r} strokeWidth="2" transform="rotate(-90)" strokeDasharray={progress*2*Math.PI*r+' 400'}/>}
+    {flash && <circle r={r+3} strokeWidth="1.5" opacity=".55"/>}
+    <g strokeWidth="2" stroke={cool?'#A9BFD3':acc} opacity={cool?.42:1}>
+      {kind==='fire' ? <>
+        <circle r="13"/><path d="M0-20v13M0 7v13M-20 0h13M7 0h13"/>
+      </> : kind==='radar' ? <>
+        <circle r="14"/><circle r="7"/><path d="M0 0V-14A14 14 0 0 1 12 -7Z" fill="currentColor" fillOpacity=".3"/>
+      </> : <path d="M-12 4L4-12M-8 8L8-8M-4 12L12-4"/>}
     </g>
   </svg>
 }

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { E, inp, ship, spec, isolate, setIslands, pin, refill, findMatch, reds, greens, hitEvents, eventsOf, vis, polarFrom, DEG, worstFrameDamage, safeTargetMatch } from './helpers/scenario.mjs';
 
-const PLANES = { count: 3, speed: 200, bombRadius: 30, aaRadius: 110 }; // plan 3.2
+const PLANES = { count: 3, speed: 240, bombRadius: 30, aaRadius: 110 }; // plan 3.2; C plan v3.1 C1.6: speed 240 (was 200)
 const TORP = { damage: 15 }; // plan 3.2
 const P0 = { x: 400, y: 450 };
 const frames = (sec) => Math.round(sec / E.DT);
@@ -63,7 +63,11 @@ function phiInv(p) {
 // A match lasts MATCH_SECONDS, so the shells are collected over several matches (different seeds), each
 // firing for 150 s and then waiting for the last shells to land. The target is always a red CA (same radius in
 // every match; its worst one-frame damage is below every player class's maxHp, and the player is refilled).
-for (const cls of ['DD', 'CA', 'BB']) {
+// C plan v3.1 C1.5: the BB fires a fan (shell i at aim + (i - 2) x fan/4), so its hit rate no longer measures the
+// scatter. For the BB the fan base angle is taken off first: right after each volley the direction of shell i
+// (state.shells, firing order) minus aim minus its base angle is the Gaussian part; its sd must be gun.spread
+// (>= 300 shells, same 25% tolerance). DD and CA (fan 0) keep the hit-rate method unchanged.
+for (const cls of ['DD', 'CA']) {
   test(`GT5 (v10) player ${cls} gun dispersion: sd of the shell direction ~ gun.spread (from the hit rate on still targets, >= 300 shells, tolerance 25%)`, () => {
     const g = E.SHIP_SPECS[cls].gun;
     const safe = (x) => x.cls === 'CA';
@@ -104,6 +108,44 @@ for (const cls of ['DD', 'CA', 'BB']) {
     assert.ok(Math.abs(sigma / g.spread - 1) <= 0.25, `${cls}: ${hits}/${shells} hits at ${D.toFixed(0)} -> sd ${sigma.toFixed(4)} rad, spread ${g.spread}`);
   });
 }
+
+test('GT5 (v10, C1.5) player BB gun dispersion: after taking off the fan base angle (i - 2) x fan/4, the sd of the shell direction ~ gun.spread (>= 300 shells, tolerance 25%)', () => {
+  const g = E.SHIP_SPECS.BB.gun;
+  assert.equal(g.fan, 8, 'precondition: BB.gun.fan must be 8 deg (C1.5)');
+  const safe = (x) => x.cls === 'CA';
+  assert.ok(worstFrameDamage('CA') < E.SHIP_SPECS.BB.maxHp, 'precondition: a CA cannot sink the refilled player in one frame');
+  const res = [];
+  let from = 1;
+  while (res.length < 300) {
+    const { state: st, seed } = findMatch({ playerClass: 'BB', difficulty: 'recruit' }, (s) => reds(s).some(safe), from);
+    from = seed + 1;
+    const t = reds(st).find(safe);
+    isolate(st, [0, t.id]);
+    setIslands(st, []);
+    const p = ship(st, 0);
+    const tp = polarFrom(P0, 4.1 * DEG, 0.9 * g.range);
+    for (let f = 0; f < frames(150) && res.length < 300; f++) {
+      pin(p, P0.x, P0.y, 0);
+      refill(p);
+      pin(t, tp.x, tp.y);
+      refill(t);
+      const sf = st.stats.shotsFired;
+      E.step(st, inp({ fireAt: { x: tp.x, y: tp.y } }));
+      assert.equal(st.result, null, 'precondition: the match must not end while measuring');
+      if (st.stats.shotsFired === sf) continue;
+      assert.equal(st.stats.shotsFired - sf, g.shells);
+      const aim = Math.atan2(tp.y - P0.y, tp.x - P0.x);
+      const vol = st.shells.filter((x) => x.sourceId === 0).slice(-g.shells);
+      vol.forEach((x, i) => {
+        let d = x.heading - aim - (i - (g.shells - 1) / 2) * (g.fan / (g.shells - 1)) * DEG;
+        d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+        res.push(d);
+      });
+    }
+  }
+  const sigma = Math.sqrt(res.reduce((a, x) => a + x * x, 0) / res.length);
+  assert.ok(Math.abs(sigma / g.spread - 1) <= 0.25, `BB: residual sd ${sigma.toFixed(4)} rad over ${res.length} shells, spread ${g.spread}`);
+});
 
 // ---------------- planes go for the nearest seen enemy ----------------
 // Red CV (alone, pinned at C) sees two green ships, both revealed the whole time and pinned: one 350 away,
@@ -153,10 +195,11 @@ test('GT5 (v10) planes fly to the nearest seen enemy: with seen enemies 350 and 
 // ---------------- AA radius 110 from both sides ----------------
 // Red CV pinned at C = (1300, 450) sends planes at the player pinned at A = (540, 450) (revealed, the only seen
 // enemy). A green SS (unseen: never within CLOSE_RANGE of a red ship, never launches, > 400 from the CV) sits
-// at (820, 450 + d), d off the flight line. The planes pass it 2.4 s after launch. Planes lost between 1.8 s and
-// 3.0 s after a launch can only be shot down by the SS (they are > 150 from the SS outside that window and
-// > 110 from A inside it). d = 100: some planes are lost over 15 waves (per plane about 18% at 35%/s over the
-// 92-long chord); d = 120: none are.
+// at (820, 450 + d), d off the flight line. The planes pass it 480 / speed s after launch (2.0 s at 240, C1.6;
+// 2.4 s at 200). Planes lost between 360 / speed and 600 / speed s after a launch (1.5-2.5 s at 240; was
+// 1.8-3.0 s at 200) can only be shot down by the SS (they are > 110 from the SS outside that window and > 110
+// from A inside it: at 600 / speed they are 160 from A). d = 100: some planes are lost over 15 waves (per plane
+// about 18% at 35%/s over the 92-long chord); d = 120: none are.
 function aaRun(d, from = 1) {
   const ok = (s) => reds(s).some((r) => E.SHIP_SPECS[r.cls].special === 'planes') && greens(s).some((g) => !g.isPlayer && g.cls === 'SS');
   const { state: st, seed } = findMatch({ playerClass: 'BB', difficulty: 'officer' }, ok, from, 20000);
@@ -168,8 +211,8 @@ function aaRun(d, from = 1) {
   const C = { x: 1300, y: 450 };
   const A = { x: 540, y: 450 };
   const SP = { x: 820, y: 450 + d };
-  const w0 = frames(1.8);
-  const w1 = frames(3.0);
+  const w0 = frames(360 / PLANES.speed);
+  const w1 = frames(600 / PLANES.speed);
   const counts = [];
   const launches = [];
   for (let f = 0; f < frames(15 * 12 + 6); f++) {

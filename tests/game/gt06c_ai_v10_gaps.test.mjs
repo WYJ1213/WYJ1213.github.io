@@ -19,6 +19,11 @@ const TORP_RANGE = 450; // plan 3.2
 // of any width gives the keep distance itself). Tolerance 2% of gun range + half a step; on the tester stub
 // the estimate is exact for hold bands of +-15, +-30 and +-45. Assumption (plan gives no tolerance or hold
 // band): the hold band is symmetric around the keep distance.
+// C plan v3.4 (list of existing tests to change, v3.4 addition): since C1.3 the AI stops after firing (rudder 0, gear toward
+// index 1), so the approach rate is averaged only over frames NOT under the hold override: the last W such frames
+// up to 7 s. As in gt06b, a frame is under the override when now < holdUntil as it was before that step (the
+// firing frame writes holdUntil but its movement was decided before the shot) and the step did not end the hold
+// early. Without holds (no Ship.holdUntil) this is the old window, the last 0.5 s. Other assertions unchanged.
 function wants(cls, r, difficulty) {
   const { state: st } = findMatch({ playerClass: 'BB', difficulty }, (s) => reds(s).some((x) => x.cls === cls));
   const R = reds(st).find((x) => x.cls === cls);
@@ -33,18 +38,25 @@ function wants(cls, r, difficulty) {
   R.heading = b + Math.PI / 2;
   R.gear = 2;
   R.speed = 0.5 * E.SHIP_SPECS[cls].maxSpeed;
-  let acc = 0;
+  R.probeUntil = 0; // proposal: keep distance is measured without the C1.4 probe line
   const N = frames(7);
   const W = frames(0.5);
+  const free = []; // approach rate on frames not under the hold override
   for (let f = 0; f < N; f++) {
     pin(p, PP.x, PP.y, 0);
     refill(p);
     p.revealedUntil = 1e9;
     pinPos(R, RP.x, RP.y);
     refill(R);
+    const h0 = R.holdUntil;
     E.step(st, null);
-    if (f >= N - W) acc += (R.speed * Math.cos(R.heading - b)) / E.SHIP_SPECS[cls].maxSpeed / W;
+    const now = st.tick * E.DT;
+    const early = typeof h0 === 'number' && R.holdUntil < h0 - 1e-12;
+    const inHold = typeof h0 === 'number' && now < h0 - 1e-9 && !early;
+    if (!inHold) free.push((R.speed * Math.cos(R.heading - b)) / E.SHIP_SPECS[cls].maxSpeed);
   }
+  assert.ok(free.length >= W, `${cls} at ${r.toFixed(1)}: only ${free.length} of ${N} frames outside holds (need ${W})`);
+  const acc = free.slice(-W).reduce((a, x) => a + x, 0) / W;
   return acc > 0.2 ? 1 : acc < -0.2 ? -1 : 0;
 }
 

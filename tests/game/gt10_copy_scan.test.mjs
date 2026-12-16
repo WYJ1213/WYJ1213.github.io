@@ -46,7 +46,8 @@ const EXPECTED_SCALARS = {
   ladderHint: 'Each win sends a tougher fleet.',
   start: 'Set sail',
   watch: 'Watch a match',
-  help: `W/S throttle ${DOT} A/D rudder ${DOT} Click or Space to fire ${DOT} E special ${DOT} Esc to pause`,
+  // v26: C plan v3.9 C2.1 text (was `W/S throttle . A/D rudder . Click or Space to fire . E special . Esc to pause`).
+  help: `W/S throttle ${DOT} A/D rudder ${DOT} Click to fire ${DOT} J auto-aim ${DOT} U or right-click special ${DOT} Esc to pause`,
   focusHint: 'Click the radar to take the helm.',
   paused: 'Paused',
   quit: 'Back to menu',

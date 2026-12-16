@@ -63,12 +63,12 @@ export function Teammates({ ship, slots, change }: {
   </section>
 }
 
-function Meter({ kind, label, value, max = 100 }: {
-  kind: 'hp-bar' | 'reload' | 'special', label: string, value: number, max?: number
+function Meter({ kind, label, value, ready = false, max = 100 }: {
+  kind: 'hp-bar' | 'reload' | 'special', label: string, value: number, ready?: boolean, max?: number
 }) {
   const now = Math.max(0, Math.min(max, Math.round(value)))
   return <div role="meter" aria-label={label} data-hud={kind} aria-valuemin={0} aria-valuemax={max}
-    aria-valuenow={now} data-ready={kind === 'special' && now === max} className={styles.meter}>
+    aria-valuenow={now} data-ready={ready} className={styles.meter}>
     <i style={{ width: now / max * 100 + '%' }} />
   </div>
 }
@@ -90,7 +90,7 @@ export function FleetHud({ ships, scene }: { ships: Ship[], scene: Scene }) {
       </div>
       {copy.hud.guns}<Meter kind="reload" label={copy.hud.guns} value={(1-player.reload/gun.reload)*100} />
       {(special === 'torpedo' || special === 'radar') && <>
-        {copy.hud.specials[special]}<Meter kind="special" label={copy.hud.specials[special]}
+        {copy.hud.specials[special]}<Meter kind="special" ready={player.specialCd === 0} label={copy.hud.specials[special]}
           value={(1-player.specialCd/SPECIAL_COOLDOWN[special])*100} />
       </>}
     </div>}

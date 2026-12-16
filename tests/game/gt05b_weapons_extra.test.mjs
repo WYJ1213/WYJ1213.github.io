@@ -6,7 +6,8 @@ import { E, inp, ship, spec, isolate, setIslands, pin, refill, findMatch, reds, 
 import { rectIsland } from './helpers/geom.mjs';
 
 const SS_T = { count: 2, speed: 140, range: 400, damage: 15, cooldown: 10 };
-const PLANES = { count: 3, speed: 200, period: 12, bombDamage: 8, bombRadius: 30, aaRadius: 110, aaPerSecond: 0.35 };
+// C plan v3.1 C1.6: planes fly at 240 (was 200) and come every 8 s (was 12).
+const PLANES = { count: 3, speed: 240, period: 8, bombDamage: 8, bombRadius: 30, aaRadius: 110, aaPerSecond: 0.35 };
 const P0 = { x: 400, y: 450 };
 const frames = (sec) => Math.round(sec / E.DT);
 const det = (cls) => E.SHIP_SPECS[cls].detectRange;
@@ -105,22 +106,25 @@ test('GT5 soft lock: a seen enemy in the cone but beyond gun range is ignored; t
   assert.ok(volleysHittingW >= 1, 'no bow volley ever hit the ship straight ahead: the volley did not go along the bow');
 });
 
-test('GT5 soft lock: of two seen enemies in the cone (20 and 40 deg) the one with the smaller angle is targeted', () => {
+// C plan v3.1 C1.9: the nearest enemy is locked; at equal distance the smaller angle wins, then the smaller id.
+// The two targets are now placed exactly 100 away (integer offsets (96, 28) = 16.26 deg and (80, 60) = 36.87 deg),
+// so their distances are equal bit for bit (the old 20 / 40 deg points at 120 differed in the last bits).
+test('GT5 soft lock (C1.9): of two seen enemies at exactly equal distance (16 and 37 deg) the one with the smaller angle is targeted; at equal distance and equal angle the smaller id', () => {
   const hp = E.SHIP_SPECS.BB.maxHp;
   const pair = (s) => {
-    // B0 (R1): both targets must survive a full BB volley (3 x 10) in one frame, since they are only refilled between steps.
+    // B0 (R1): both targets must survive a full BB volley in one frame, since they are only refilled between steps.
     const c = reds(s).filter((r) => r.cls !== 'DD' && E.SHIP_SPECS[r.cls].maxHp > E.SHIP_SPECS.BB.gun.shells * E.SHIP_SPECS.BB.gun.damage);
     for (let i = 0; i < c.length; i++) for (let j = 0; j < c.length; j++) if (i !== j && worstFrameDamage(c[i].cls) + worstFrameDamage(c[j].cls) < hp) return [c[i], c[j]];
     return null;
   };
-  for (const [a20, a40] of [[20, 40], [-20, -40]]) {
+  const run = (offA, offB) => {
     const { state: st } = findMatch({ playerClass: 'BB', difficulty: 'recruit' }, (s) => pair(s) !== null);
     const [A, B] = pair(st);
     isolate(st, [0, A.id, B.id]);
     setIslands(st, []);
     const p = ship(st, 0);
-    const pa = polarFrom(P0, a20 * DEG, 120);
-    const pb = polarFrom(P0, a40 * DEG, 120);
+    const pa = { x: P0.x + offA[0], y: P0.y + offA[1] };
+    const pb = { x: P0.x + offB[0], y: P0.y + offB[1] };
     let hitA = 0;
     let hitB = 0;
     for (let f = 0; f < frames(E.SHIP_SPECS.BB.gun.reload) * 4 + 60; f++) {
@@ -134,9 +138,19 @@ test('GT5 soft lock: of two seen enemies in the cone (20 and 40 deg) the one wit
       hitA += hitEvents(st, (e) => e.sourceId === 0 && e.targetId === A.id).length;
       hitB += hitEvents(st, (e) => e.sourceId === 0 && e.targetId === B.id).length;
     }
-    assert.ok(hitA >= 1, `${a20} deg target never hit`);
-    assert.equal(hitB, 0, `${a40} deg target was hit although the ${a20} deg one has the smaller angle`);
+    return { A, B, hitA, hitB };
+  };
+  for (const [a16, a37] of [[[96, 28], [80, 60]], [[96, -28], [80, -60]]]) {
+    const { hitA, hitB } = run(a16, a37);
+    assert.ok(hitA >= 1, `${JSON.stringify(a16)} (16 deg) target never hit`);
+    assert.equal(hitB, 0, `${JSON.stringify(a37)} (37 deg) target was hit although the 16 deg one is as near and has the smaller angle`);
   }
+  // Mirror pair: equal distance 100 and equal angle 37 deg either side -> the smaller id.
+  const { A, B, hitA, hitB } = run([80, 60], [80, -60]);
+  const [lo, hiS] = A.id < B.id ? [hitA, hitB] : [hitB, hitA];
+  assert.ok(lo >= 1, 'equal distance and angle: the smaller id was never hit');
+  assert.equal(hiS, 0, 'equal distance and angle: the larger id was hit');
+  assert.equal(typeof E.autoTarget, 'function', 'engine.ts must export autoTarget (C1.9)');
 });
 
 // v9 round 3: the assertion is a hit fraction, so that a soft lock without lead (aims at the current
@@ -338,8 +352,8 @@ function carrier(opts = {}) {
 }
 
 // B0 (R4): the target is now kept revealed and asserted visible to red every frame (before, it was seen only by
-// the red sweep and faded between sweeps), so the wave gap measures the cooldown alone.
-test('GT5 planes: launching reveals the CV for FIRE_REVEAL_SECONDS (D4); waves ~12 s apart while the target stays seen', () => {
+// the red sweep and faded between sweeps), so the wave gap measures the cooldown alone. C1.6: period 8 s.
+test('GT5 planes: launching reveals the CV for FIRE_REVEAL_SECONDS (D4); waves ~8 s apart (C1.6) while the target stays seen', () => {
   const { st, p, cv } = carrier();
   const C = { x: 1300, y: 450 };
   const dist = (det('CV') + det('BB')) / 2;
@@ -413,7 +427,7 @@ function lastSeenRun(withAllies) {
   return { rec, P2, D: Math.hypot(A.x - C.x, A.y - C.y), gs, st };
 }
 
-test('GT5 planes: fly at 200 to the target point, drop, fly back to the carrier and vanish (no AA in reach)', () => {
+test('GT5 planes: fly at 240 (C1.6) to the target point, drop, fly back to the carrier and vanish (no AA in reach)', () => {
   const { rec, P2, D } = lastSeenRun(false);
   const L = rec.findIndex((r, f) => f >= P2 && r.launched);
   assert.ok(L >= 0, 'no wave after the target was hidden');
@@ -444,9 +458,10 @@ test('GT5 planes: waves keep coming at the last seen position after the target l
 });
 
 // B0 (R4): sample raised from >= 1500 to >= 12000 planes and the band narrowed so that 30%/s and 40%/s fail.
-// A plane is checked by the target's AA on 32-34 frames before it drops (110 / (200 * DT) = 33 frame steps,
-// +-1 for where the first step inside 110 falls); per-plane loss p(k) = 1 - 0.65^(k * DT). Tolerance:
-// the k band plus 3.5 standard deviations. Expected rates: 35%/s 0.205-0.217, 30%/s ~0.178, 40%/s ~0.245.
+// A plane is checked by the target's AA on about 110 / (speed * DT) frame steps before it drops (C1.6, speed 240:
+// 27.5, band 27-29; was 33 at 200), +-1 for where the first step inside 110 falls; per-plane loss
+// p(k) = 1 - 0.65^(k * DT). Tolerance: the k band plus 3.5 standard deviations. Expected rates at 240:
+// 35%/s 0.176-0.188, 30%/s ~0.153, 40%/s ~0.212 (both alternatives stay outside the tolerance at 12000 planes).
 test('GT5 planes: AA shoot-down rate matches 35%/s within 110 (>= 12000 planes, per-wave accounting, completed waves only; rejects 30%/s and 40%/s)', () => {
   const C = { x: 1300, y: 450 };
   const A = { x: 800, y: 450 };
@@ -697,9 +712,26 @@ test('GT5 (v9) a ship sunk by the player torpedo is counted in stats.playerSinks
   assert.deepEqual(st.stats.playerSinks, [t.cls]);
 });
 
-test('GT5 (v9) soft lock cone boundary: a seen enemy 58 deg off the bow is targeted, one 62 deg off is not (DD, CA, BB)', () => {
+// C plan v3.1 C1.9 (v3.1 addition): cone boundary moves from +-60 to +-90 deg: 88 deg locked, 92 deg not; exactly
+// 90 deg is checked with autoTarget() directly (target placed at (0, +-120) from the shooter, heading 0, so the
+// angle is exactly pi/2).
+test('GT5 (v9, C1.9) soft lock cone boundary: a seen enemy 88 deg off the bow is targeted, one 92 deg off is not; exactly 90 deg is locked by autoTarget (DD, CA, BB)', () => {
+  assert.equal(typeof E.autoTarget, 'function', 'engine.ts must export autoTarget (C1.9)');
   for (const cls of ['DD', 'CA', 'BB']) {
-    for (const [deg, expectHit] of [[58, true], [-58, true], [62, false], [-62, false]]) {
+    for (const sign of [1, -1]) {
+      const { st, t } = safeTargetMatch(cls);
+      isolate(st, [0, t.id]);
+      setIslands(st, []);
+      const p = ship(st, 0);
+      pin(p, P0.x, P0.y, 0);
+      pin(t, P0.x, P0.y + sign * 120);
+      E.step(st, null);
+      pin(p, P0.x, P0.y, 0);
+      pin(t, P0.x, P0.y + sign * 120);
+      assert.ok(vis(st, 'green', t.id) > 0, 'precondition: target within CLOSE_RANGE is visible');
+      assert.equal(E.autoTarget(st, 0), t.id, `${cls}: enemy exactly ${sign * 90} deg off the bow must be locked`);
+    }
+    for (const [deg, expectHit] of [[88, true], [-88, true], [92, false], [-92, false]]) {
       const { st, t } = safeTargetMatch(cls);
       isolate(st, [0, t.id]);
       setIslands(st, []);
@@ -716,7 +748,7 @@ test('GT5 (v9) soft lock cone boundary: a seen enemy 58 deg off the bow is targe
         hits += hitEvents(st, (e) => e.sourceId === 0 && e.targetId === t.id).length;
       }
       if (expectHit) assert.ok(hits >= 1, `${cls} ${deg} deg: not targeted`);
-      else assert.equal(hits, 0, `${cls} ${deg} deg: targeted although outside 60 deg`);
+      else assert.equal(hits, 0, `${cls} ${deg} deg: targeted although outside 90 deg`);
     }
   }
 });

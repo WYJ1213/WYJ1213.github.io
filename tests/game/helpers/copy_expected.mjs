@@ -11,9 +11,11 @@ export const A_SCALARS = {
   ladderHint: 'Each win sends a tougher fleet.',
   start: 'Set sail',
   watch: 'Watch a match',
-  help: `W/S throttle ${DOT} A/D rudder ${DOT} Click or Space to fire ${DOT} E special ${DOT} Esc to pause`,
+  // C plan v3.9 C2.1 (v26; was `W/S throttle . A/D rudder . Click or Space to fire . E special . Esc to pause`).
+  help: `W/S throttle ${DOT} A/D rudder ${DOT} Click to fire ${DOT} J auto-aim ${DOT} U or right-click special ${DOT} Esc to pause`,
   // B plan 4.6 (13:52-13:54 UTC): new touch help (was `Left stick to steer . Tap the sea to fire . Button for special`).
-  touchHelp: `Left stick to steer ${DOT} Fire button: tap to shoot, hold to aim ${DOT} Small button for special`,
+  // C plan v3.9 C2.11 (v26; was `Left stick to steer . Fire button: tap to shoot, hold to aim . Small button for special`).
+  touchHelp: `Left stick to steer ${DOT} Fire button: tap to auto-aim, hold to aim ${DOT} Small button for special`,
   focusHint: 'Click the radar to take the helm.',
   paused: 'Paused',
   resume: 'Continue', // B plan 4.3 (was 'Resume')
@@ -61,6 +63,27 @@ export const B3_SCALARS = { pause: 'Pause' };
 export const B3_TOUCH = { fire: 'Fire' };
 // B plan 4.8 item 5 (16:09 UTC): watch-match end layer texts, GAME_COPY.end.
 export const B3_END = { watchWin: 'Green fleet wins', watchLoss: 'Red fleet wins', watchDraw: 'Draw' };
+// C plan v3.9 (v26): C2.7 scroll hint and C2.8 portrait banner, exact texts the plan puts into copy.ts.
+export const C2_SCALARS = { scrollMore: 'Scroll for more \u2193', watchOnly: 'Watch only. Turn your phone sideways to play.' };
+// C plan v3.9 C2.2 / C2.4 texts whose copy.ts keys and exact split the plan leaves open: the menu keycaps, the
+// in-game key plaque rows and the Aim assist switch (On / Off). A GAME_COPY text outside allGameTexts() is allowed
+// only when every word of it is one of these plan words (split on spaces and "/", brackets, colon and the middle
+// dot ignored; case-sensitive).
+export const C2_WORDS = new Set(['W', 'S', 'A', 'D', 'Click', 'J', 'U', 'Right-click', 'Esc', 'throttle', 'rudder', 'fire', 'auto-aim',
+  'special', 'pause', 'torpedoes', 'tap', 'radar', 'pulse', 'Aim', 'assist', 'On', 'Off']);
+// v27 (plan v3.12 C2.13): the visible punctuation "!" (portrait banner) and "/" (between keycaps) also live in
+// copy.ts; a GAME_COPY text that is only one of them (spaces allowed) counts as a plan text.
+export const C2_PUNCT = ['!', '/'];
+export function isC2PlanWords(t) {
+  if (C2_PUNCT.includes(String(t).trim())) return true;
+  const words = String(t).replace(/[()\u00b7:]/g, ' ').split(/[\s/]+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => C2_WORDS.has(w));
+}
+// The GAME_COPY texts that are C2 plan-word texts (see isC2PlanWords) and not already plan texts.
+export function c2PlanWordTexts(C) {
+  const known = allGameTexts();
+  return stringLeaves(C).filter((x) => !known.has(x) && isC2PlanWords(x));
+}
 
 // B plan 4.3: the menu title and the Launch label are read from src/content/site.ts (site.harbourPage.gameTitle and
 // site.harbourPage.launch) by importing it with Node's TypeScript stripping; the test never hard-codes them.
@@ -84,7 +107,7 @@ export function stringLeaves(v, out = []) {
   return out;
 }
 
-// Every text GAME_COPY must hold after stage B (A texts plus the B texts).
+// Every text GAME_COPY must hold after stage B (A texts plus the B texts); v26: plus the C2 exact texts.
 export function allGameTexts() {
   return new Set([
     ...Object.values(A_SCALARS),
@@ -97,6 +120,7 @@ export function allGameTexts() {
     ...Object.values(B3_SCALARS),
     ...stringLeaves(B3_TOUCH),
     ...stringLeaves(B3_END),
+    ...Object.values(C2_SCALARS),
   ]);
 }
 

@@ -28,6 +28,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDebug, closeAll, naval, getState, sizeName, replay, wrapAngle, sleep, IDLE, E, IS_WEBKIT } from './helpers/browser.mjs';
 import { centreOf } from './helpers/touch.mjs';
+import { tapAim } from './helpers/c2.mjs';
 
 const RUN = IS_WEBKIT || process.env.NAVAL_SYNTHETIC_CONTROL === '1';
 const SKIP = RUN ? false : 'WebKit-only synthetic pointer supplement (set NAVAL_SYNTHETIC_CONTROL=1 for a Chromium control run)';
@@ -80,6 +81,12 @@ const HARNESS = () => {
 };
 
 const syn = (page, op, ...args) => page.evaluate(([o, a]) => window.__syn[o](...a), [op, args]);
+// v26 (C plan v3.9 C2.4 / C2.11): move the red ships out of gun range (top-right corner of the map, no step) so a
+// drag or hold cannot snap to a diamond and a tap has no target.
+async function parkRedsFar(page) {
+  const ships = (await getState(page)).ships.filter((x) => x.team === 'red' && x.alive);
+  for (const [k, x] of ships.entries()) await naval(page, 'placeShip', x.id, 1560 - 30 * k, 40);
+}
 async function setup(size) {
   const o = await openDebug({ seed: 6, ship: 'DD' }, { size, touch: true });
   try {
@@ -151,11 +158,13 @@ const firedNow = (s) => s.events.some((e) => e.type === 'fire' && e.sourceId ===
 const at = (c, angle, d) => ({ x: c.x + Math.cos(angle) * d, y: c.y + Math.sin(angle) * d });
 
 // Shells fired by the page on the next frame vs a replay that fires at `angle` (same RNG draw).
+// v26 (C plan v3.9 C2.11): `angle` may also be a fireAt point (a tap with a target fires at autoTarget's aimPoint;
+// helpers/c2.mjs tapAim returns that point, or the angle when there is no target).
 async function fireCheck(page, before, angle, tol) {
   const p = before.ships[0];
   await naval(page, 'advance', 1);
   const s = await getState(page);
-  const want = replay(before, 1, { ...IDLE, fireAt: { x: p.x + Math.cos(angle) * RANGE, y: p.y + Math.sin(angle) * RANGE } });
+  const want = replay(before, 1, { ...IDLE, fireAt: typeof angle === 'number' ? { x: p.x + Math.cos(angle) * RANGE, y: p.y + Math.sin(angle) * RANGE } : angle });
   const got = s.shells.filter((x) => x.sourceId === 0);
   const exp = want.shells.filter((x) => x.sourceId === 0);
   const out = [];
@@ -208,9 +217,10 @@ describe('B3 WebKit synthetic pointer supplement (isTrusted false; not a real-to
         await syn(page, 'down', 1, fire.x, fire.y);
         await syn(page, 'up', 1, fire.x, fire.y);
         await sleep(50);
-        let pr = await fireCheck(page, before, before.ships[0].heading, EXACT);
+        let pr = await fireCheck(page, before, tapAim(before, before.ships[0].heading), EXACT); // v26: C2.11
         assert.deepEqual(pr, [], 'tap');
         for (let i = 0; i < 40 && (await getState(page)).ships[0].reload > 0; i++) await naval(page, 'advance', 10);
+        await parkRedsFar(page); // v26: no C2.4 snap target for the drag below
         const ang = -2.2; // up and to the left of the fire key (stays inside the viewport)
         await syn(page, 'down', 2, fire.x, fire.y);
         for (let i = 1; i <= 6; i++) { const p = at(fire, ang, (60 * i) / 6); await syn(page, 'move', 2, p.x, p.y); }
@@ -267,7 +277,7 @@ describe('B3 WebKit synthetic pointer supplement (isTrusted false; not a real-to
         await syn(page, 'down', 12, fire.x, fire.y);
         await syn(page, 'up', 12, fire.x, fire.y);
         await sleep(50);
-        const pr = await fireCheck(page, before, before.ships[0].heading, EXACT);
+        const pr = await fireCheck(page, before, tapAim(before, before.ships[0].heading), EXACT); // v26: C2.11
         assert.deepEqual(pr, [], 'fire tap with the joystick held');
         const k = await knobSettled(page);
         assert.ok(k !== null && k > 0.5 * R, `knob offset with the joystick still held: ${k}`);
@@ -285,6 +295,7 @@ describe('B3 WebKit synthetic pointer supplement (isTrusted false; not a real-to
         const reload = async () => { for (let i = 0; i < 40 && (await getState(page)).ships[0].reload > 0; i++) await naval(page, 'advance', 10); };
         const quick = (id) => page.evaluate(([i, x, y]) => { window.__syn.down(i, x + 17, y); window.__syn.move(i, x + 15, y); window.__syn.move(i, x + 13, y); window.__syn.up(i, x + 13, y); }, [id, fire.x, fire.y]);
         const hold = async (id) => { await syn(page, 'down', id, fire.x, fire.y + 30); await sleep(280); await syn(page, 'up', id, fire.x, fire.y + 30); };
+        await parkRedsFar(page); // v26: no C2.4 snap target and no C2.11 tap target (this test is about the aim rules)
         let id = 10;
         for (const mode of ['follow', 'fixed']) {
           if (mode === 'fixed') {

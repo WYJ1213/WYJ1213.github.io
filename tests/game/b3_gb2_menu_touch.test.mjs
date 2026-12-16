@@ -47,9 +47,19 @@ describe('B3 GB2 menu by touch drag, landscape touch sizes', { concurrency: SIZE
         const p = targetProblems(visible);
         const ids = await page.evaluate(() => [...window.__gh.root().querySelectorAll('button')].filter((b) => window.__gh.visible(b)).map((b) => b.getAttribute('data-gb2-id')));
         for (const id of ids) {
+          // v26 (C plan v3.9 C2.7): with a scrolling content area above a fixed footer, a button must come into the
+          // visible part of its scroll container (container rect within the viewport), not just into the viewport.
+          // The rect is given relative to that area (top shifted to 0, vh = area height); without a scrolling
+          // ancestor the area is the viewport, as before.
           const getRect = () => page.evaluate((i) => {
             const b = document.querySelector(`[data-gb2-id="${i}"]`);
-            return b && { rect: window.__gh.rect(b), vw: innerWidth, vh: innerHeight };
+            if (!b) return null;
+            let sc = null;
+            for (let e = b.parentElement; e && e !== document.body; e = e.parentElement) { const o = getComputedStyle(e).overflowY; if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight + 1) { sc = e; break; } }
+            const a = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+            const top = Math.max(0, a.top), bottom = Math.min(innerHeight, a.bottom);
+            const r = window.__gh.rect(b);
+            return { rect: { ...r, top: r.top - top, bottom: r.bottom - top }, vw: innerWidth, vh: bottom - top };
           }, id);
           // WebKit: no CDP touch drags, so the button is scrolled with scrollIntoView (layout and cover checks only).
           const r = IS_WEBKIT

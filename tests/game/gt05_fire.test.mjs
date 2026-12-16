@@ -2,13 +2,14 @@
 // Skill numbers that are not in SHIP_SPECS come from plan 3.2 and are named constants below.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { E, inp, ship, spec, isolate, setIslands, pin, refill, findMatch, reds, hitEvents, eventsOf, vis, polarFrom, DEG, safeTargetMatch } from './helpers/scenario.mjs';
+import { E, inp, ship, spec, isolate, setIslands, pin, refill, findMatch, reds, hitEvents, eventsOf, vis, polarFrom, DEG, safeTargetMatch, worstFrameDamage } from './helpers/scenario.mjs';
 import { rectIsland } from './helpers/geom.mjs';
 
-// Plan 3.2 (not exported by the engine).
+// Plan 3.2 (not exported by the engine). C plan v3.1 (C1.6, C1.7): planes every 8 s (was 12); radar 750 / 9 s /
+// 20 s (was 600 / 3 s / 15 s).
 const TORP = { count: 3, fanDeg: 8, speed: 160, range: 450, damage: 15, cooldown: 8 };
-const PLANES = { count: 3, period: 12, bombDamage: 8 };
-const RADAR = { seconds: 3, radius: 600, cooldown: 15 };
+const PLANES = { count: 3, period: 8, bombDamage: 8 };
+const RADAR = { seconds: 9, radius: 750, cooldown: 20 };
 
 const P0 = { x: 400, y: 450 };
 const FAR = { x: 1560, y: 860 };
@@ -134,8 +135,9 @@ for (const cls of ['DD', 'CA', 'BB']) {
     for (const v of volleys) if (v + toWall < counts.length) assert.equal(counts[v + toWall], 0, `volley at ${v}: shells still flying ${toWall} frames later (wall is 90 away)`);
   });
 
-  test(`GT5 soft lock ${cls} (2.3): fireForward hits a seen enemy 50 deg off the bow, not one 70 deg off; with no target it still fires`, () => {
-    for (const [deg, expectHit] of [[50, true], [-50, true], [70, false]]) {
+  // C plan v3.1 C1.9: the cone is +-90 deg (was +-60), so 70 and 85 deg are now locked and 100 deg is not.
+  test(`GT5 soft lock ${cls} (2.3, C1.9): fireForward hits a seen enemy 50, 70 or 85 deg off the bow, not one 100 deg off; with no target it still fires`, () => {
+    for (const [deg, expectHit] of [[50, true], [-50, true], [70, true], [85, true], [-85, true], [100, false], [-100, false]]) {
       const { st, t } = safeTargetMatch(cls);
       isolate(st, [0, t.id]);
       setIslands(st, []);
@@ -157,7 +159,7 @@ for (const cls of ['DD', 'CA', 'BB']) {
       assert.ok(vis(st, 'green', t.id) > 0, 'precondition: target within CLOSE_RANGE must be visible');
       assert.ok(fired > 0, `${deg} deg: never fired`);
       if (expectHit) assert.ok(hits >= 1, `${deg} deg: soft lock never hit the target`);
-      else assert.equal(hits, 0, `${deg} deg: target outside the 60 deg cone was hit`);
+      else assert.equal(hits, 0, `${deg} deg: target outside the 90 deg cone was hit`);
     }
     const { st, p, guard } = quiet(cls);
     let fired = 0;
@@ -169,6 +171,42 @@ for (const cls of ['DD', 'CA', 'BB']) {
       fired += st.stats.shotsFired - sf;
     }
     assert.ok(fired >= spec(p).gun.shells, 'fireForward with no target did not fire');
+  });
+
+  // C plan v3.1 C1.9 (new scenario): nearest wins, not the smallest angle. Near target 75 deg off the bow at 120,
+  // far target 10 deg off at 300 (kept revealed); both seen, both in gun range.
+  test(`GT5 soft lock ${cls} (C1.9): of two seen enemies the nearer one (120 away, 75 deg off) is targeted, not the farther one with the smaller angle (300 away, 10 deg off)`, () => {
+    const hpP = E.SHIP_SPECS[cls].maxHp;
+    const vol = E.SHIP_SPECS[cls].gun.shells * E.SHIP_SPECS[cls].gun.damage;
+    const okR = (r) => E.SHIP_SPECS[r.cls].maxHp > vol;
+    const pair = (s) => {
+      const c = reds(s).filter(okR);
+      for (let i = 0; i < c.length; i++) for (let j = 0; j < c.length; j++) if (i !== j && worstFrameDamage(c[i].cls) + worstFrameDamage(c[j].cls) < hpP) return [c[i], c[j]];
+      return null;
+    };
+    const { state: st } = findMatch({ playerClass: cls, difficulty: 'recruit' }, (s) => pair(s) !== null);
+    const [A, B] = pair(st);
+    isolate(st, [0, A.id, B.id]);
+    setIslands(st, []);
+    const p = ship(st, 0);
+    const pa = polarFrom(P0, 75 * DEG, 120);
+    const pb = polarFrom(P0, 10 * DEG, 300);
+    let hitA = 0;
+    let hitB = 0;
+    for (let f = 0; f < frames(spec(p).gun.reload) * 6 + 30; f++) {
+      pin(p, P0.x, P0.y, 0);
+      refill(p);
+      pin(A, pa.x, pa.y);
+      refill(A);
+      pin(B, pb.x, pb.y);
+      B.revealedUntil = 1e9;
+      refill(B);
+      E.step(st, inp({ fireForward: true }));
+      hitA += hitEvents(st, (e) => e.sourceId === 0 && e.targetId === A.id).length;
+      hitB += hitEvents(st, (e) => e.sourceId === 0 && e.targetId === B.id).length;
+    }
+    assert.ok(hitA >= 1, 'the nearer target (75 deg off) was never hit');
+    assert.equal(hitB, 0, 'the farther target with the smaller angle was hit; the nearer one must be locked');
   });
 }
 
@@ -280,8 +318,8 @@ function carrierMatch() {
 }
 
 // B0 (R4): the target is kept revealed and asserted visible to red every frame, so the gap between waves can
-// only come from the 12 s cooldown (plus at most one AI decision), not from the target dropping out of sight.
-test('GT5 planes (CV AI): waves of 3, 12 s apart (within one AI decision) while the target stays visible, bombs deal 8 (180 s)', () => {
+// only come from the cooldown (8 s since C1.6; plus at most one AI decision), not from the target dropping out of sight.
+test('GT5 planes (CV AI): waves of 3, 8 s apart (C1.6; within one AI decision) while the target stays visible, bombs deal 8 (180 s)', () => {
   const { st, p, cv, guard } = carrierMatch();
   const PP = { x: 700, y: 450 };
   const waves = [];
@@ -335,7 +373,9 @@ test('GT5 planes: when the carrier sinks, its planes disappear at once', () => {
   assert.equal(st.planes.length, 0, 'planes still flying after their carrier sank');
 });
 
-test('GT5 radar (CA): pulse shows an enemy at 598 for 3 s, one at 602 stays unseen, cooldown 15 s', () => {
+// C plan v3.1 C1.7: range 750, 9 s, cooldown 20 s; the scene moves to (400, 100) so both targets stay on the map:
+// A at (1148, 100) is 748 away, B at (400, 852) is 752 away.
+test('GT5 radar (CA): pulse shows an enemy at 748 for 9 s, one at 752 stays unseen, cooldown 20 s', () => {
   // Two red ships without their own radar, so every radar event comes from the player.
   const noRadar = (s) => reds(s).filter((r) => E.SHIP_SPECS[r.cls].special !== 'radar');
   const { state: st } = findMatch({ playerClass: 'CA', difficulty: 'recruit' }, (s) => noRadar(s).length >= 2);
@@ -346,7 +386,7 @@ test('GT5 radar (CA): pulse shows an enemy at 598 for 3 s, one at 602 stays unse
   const maxDet = Math.max(...Object.values(E.SHIP_SPECS).map((s) => s.detectRange), E.CLOSE_RANGE);
   assert.ok(maxDet < RADAR.radius - 4, 'precondition: some detectRange >= radar radius; scenario impossible');
   const dIn = RADAR.radius - 2;
-  const PP = { x: 400, y: 200 };
+  const PP = { x: 400, y: 100 };
   const A = { x: PP.x + dIn, y: PP.y };
   const B = { x: PP.x, y: PP.y + RADAR.radius + 2 };
   const va = [];
@@ -369,7 +409,7 @@ test('GT5 radar (CA): pulse shows an enemy at 598 for 3 s, one at 602 stays unse
   const f1 = starts[0];
   assert.ok(f1 <= frames(RADAR.cooldown) + 2, `first radar at frame ${f1}`);
   for (let f = 0; f < f1; f++) assert.equal(va[f], 0, `frame ${f}: enemy at ${dIn.toFixed(1)} visible before the radar`);
-  for (let f = f1; f <= f1 + frames(RADAR.seconds) - 3; f++) assert.equal(va[f], 1, `frame ${f}: enemy inside 600 not visible during the pulse`);
+  for (let f = f1; f <= f1 + frames(RADAR.seconds) - 3; f++) assert.equal(va[f], 1, `frame ${f}: enemy inside ${RADAR.radius} not visible during the pulse`);
   for (let f = 0; f < vb.length; f++) assert.equal(vb[f], 0, `frame ${f}: enemy at ${RADAR.radius + 2} became visible`);
   const after = f1 + frames(RADAR.seconds) + frames(E.FADE_SECONDS) + 3;
   if (after < va.length) assert.equal(va[after], 0, `enemy still visible ${after - f1} frames after the pulse`);

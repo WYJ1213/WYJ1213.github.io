@@ -29,7 +29,7 @@
   width: min(100cqw, 177.77778cqh);
   aspect-ratio: 16 / 9;
   height: auto;
-  cursor: crosshair;
+  cursor: auto;
   border-radius: inherit;
 }
 .game:not([data-phase="playing"]) canvas {
@@ -150,10 +150,8 @@
 }
 .game[data-touch="false"] .menu {
   padding-bottom: 0;
-  /* Reserve the 44px buttons, footer padding, divider and focus outline. */
-  scroll-padding-bottom: 65px;
 }
-.game[data-touch="false"] .menu > .actions {
+.game[data-touch="false"] .menu > .footer {
   order: 1;
   position: sticky;
   bottom: 0;
@@ -177,7 +175,7 @@
   flex-wrap: wrap;
   gap: 6px 12px;
 }
-.menu > .row { border-top: 1px solid #3fb8ff29; padding-top: 10px; }
+.content > .row { border-top: 1px solid #3fb8ff29; padding-top: 10px; }
 .fleet b { margin-right: auto; }
 .slot { display: grid; grid-template-columns: 7em repeat(5, minmax(44px, 1fr)); gap: 6px; align-items: center; }
 .slot button { display: grid; justify-items: center; gap: 2px; font-size: 12px; padding: 4px 0; }
@@ -424,4 +422,140 @@
   .game[data-touch="true"] .roster { top: auto; bottom: 4px; }
   .panel:not(.menu) { padding: 4px 6px; font-size: 12px; gap: 4px; }
   .actions button { padding-inline: 6px; }
+}
+
+.content { display:grid; gap:12px; min-width:0; }
+.keys {
+  display:flex; flex-wrap:wrap; justify-content:center; gap:7px 14px;
+  margin-bottom:10px; font-size:15px; color:#eef4fa;
+}
+.keys span, .plaque span { white-space:nowrap; }
+.game kbd {
+  font:inherit; font-weight:600; border:1px solid #507897;
+  border-radius:5px; padding:1px 4px; background:var(--btn-ink, #0b1726); box-shadow:0 2px #507897;
+}
+.plaque {
+  position:absolute; bottom:3%; right:2%; display:grid; pointer-events:none;
+  color:#eef4fa; background:#0b1726cc; border:1px solid #3fb8ff29;
+  border-radius:10px; padding:9px 12px; font-size:12px; line-height:1.85;
+}
+.game[data-touch="true"] .menu {
+  height:100%; grid-template-rows:auto minmax(0,1fr) auto; padding:0;
+  overflow:visible; gap:0; border-bottom:0;
+}
+.game[data-touch="true"] .menu h2 { padding-top:8px; }
+.game[data-touch="true"] .content {
+  overflow-y:auto; overscroll-behavior:contain; padding:var(--menu-padding);
+  align-content:start;
+}
+.footer { position:relative; background:#0f2236; }
+.game[data-touch="true"] .footer {
+  padding:8px env(safe-area-inset-right) calc(9px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+}
+.more {
+  display:none; position:absolute; bottom:100%; left:50%; transform:translateX(-50%);
+  padding:4px 12px; color:#eef4fa; background:#0f2236; border-radius:8px 8px 0 0;
+  pointer-events:none; white-space:nowrap;
+}
+.footer[data-more="true"] .more { display:block; }
+@media (orientation:landscape) and (max-height:500px) {
+  .game[data-touch="true"] .menu h2 { font-size:26px; }
+  .game[data-touch="true"] .columns button[data-ship] span { display:none; }
+}
+/* The outer frame follows the game when the banner needs extra space. */
+[data-game-frame]:has(> .game > .banner) {
+  container-type: inline-size;
+  aspect-ratio: auto;
+}
+.game:has(> .banner) {
+  container-type: inline-size;
+  height: auto;
+  aspect-ratio: auto;
+  /* Use the frame's 16:9 height as a floor so taller rows can expand it. */
+  min-height: 56.25cqw;
+  grid-template-rows: auto minmax(max-content, 1fr);
+}
+.game:has(> .banner) canvas { width: 100%; }
+.game:has(> .banner) > .panel {
+  grid-row: 2 / 3;
+  padding-block: clamp(4px, 2.8125cqw, 34px);
+  gap: clamp(4px, 1.6875cqw, 22px);
+}
+.game:has(> .banner) > .panel h2 { font-size: clamp(22px, 3.9375cqw, 44px); }
+/* Reserve both control rows even when only the watch panel is mounted. */
+.game:is([data-phase="playing"], [data-phase="paused"], [data-phase="over"]):has(> .banner) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto 44px auto 44px;
+  gap: 4px;
+}
+.game:not([data-phase="rotate"]):has(> .banner) > canvas {
+  position: static;
+  grid-area: 3 / 1 / 4 / -1;
+  min-width: 0;
+}
+.game:is([data-phase="paused"], [data-phase="over"]):has(> .banner) > .panel {
+  position: absolute;
+  grid-area: 3 / 1 / 4 / -1;
+  inset: 0;
+  margin: auto;
+  width: fit-content;
+  height: fit-content;
+}
+.game[data-phase="playing"]:has(> .banner) > :is(.hud, .pause, .roster) {
+  position: relative;
+  inset: auto;
+  margin-inline: 4px;
+  justify-self: end;
+}
+.game[data-phase="playing"]:has(> .banner) > .hud {
+  grid-area: 2 / 1;
+  justify-self: start;
+}
+.game[data-phase="playing"]:has(> .banner) > .pause { grid-area: 2 / 2; }
+.game[data-phase="playing"]:has(> .banner) > .roster {
+  grid-area: 4 / 1 / 5 / -1;
+  justify-self: center;
+  padding-block: 5px;
+}
+.game[data-phase="playing"]:has(> .banner) > .roster svg {
+  width: 11px;
+  height: 22px;
+}
+.banner {
+  grid-column: 1 / -1;
+  grid-row:1; position:relative; margin-block:4px; width:95%; display:flex; align-items:center;
+  justify-content:center; gap:8px; padding:8px; background:#0f2236; color:#eef4fa;
+  border-radius:10px; pointer-events:none;
+}
+.banner > span {
+  flex:none; width:22px; height:22px; border-radius:50%;
+  background:var(--team-red); color:white; font:bold 18px/22px sans-serif; text-align:center;
+}
+.banner svg { flex-shrink:0; }
+.banner svg:last-child { transform:rotate(90deg); }
+.game[data-phase="playing"] .banner { opacity:.6; }
+
+.game .menu button {
+  --base-y:3px;
+  --inner:inset 0 0 transparent;
+  --outer:0 0 transparent;
+  background-image:linear-gradient(#507897,#0f2236);
+  box-shadow:inset 0 1px #ffffff80,0 var(--base-y) var(--btn-ink, #0b1726),var(--inner),var(--outer);
+}
+.game .menu .actions button:first-child { background-image:linear-gradient(#eef4fa,#7fd3ff); }
+.game .menu button[aria-pressed="true"] { --inner:inset 0 0 14px #9fe3ff80; }
+.game .menu button:enabled:hover { --outer:0 0 12px #9fe3ff80; }
+.game .menu button:enabled:active { --base-y:1px; }
+@media (prefers-reduced-motion:no-preference) {
+  .game .menu button:enabled:hover { transform:translateY(-1px); }
+  .game .menu button:enabled:active { transform:translateY(2px); }
+  .banner svg:last-child { animation:turnPhone .8s ease-in-out; }
+}
+@keyframes turnPhone { from { transform:rotate(0); } }
+.game button.fire, .game button.special > [data-touch-face] {
+  border:0; background:#0b17260d; box-shadow:inset 0 1px #ffffff2e;
+}
+.game button.fire:is(:active,[data-pressed="true"]),
+.game button.special:is(:active,[data-pressed="true"]) > :is([data-touch-face],.dial) {
+  transform:translateY(1px) scale(.95);
 }

@@ -5,24 +5,27 @@ export const SWEEP_PERIOD = 3, FADE_SECONDS = 2.5, FIRE_REVEAL_SECONDS = 3
 export const GEARS = [-0.25, 0, 0.5, 1] as const
 export const SINK_POINTS = { DD: 100, CA: 150, SS: 150, CV: 200, BB: 250 } as const
 export const DIFFICULTY = {
-  recruit: { reaction: 0.8, spreadMul: 1.6, retreats: false, focusFire: false },
-  officer: { reaction: 0.4, spreadMul: 1, retreats: true, focusFire: false },
-  veteran: { reaction: 0.15, spreadMul: 0.6, retreats: true, focusFire: false },
+  recruit: { reaction: 0.8, holdSeconds: 5, reloadMul: 1.4, spreadMul: 2, retreats: false, focusFire: false },
+  officer: { reaction: 0.4, holdSeconds: 2.5, reloadMul: 1, spreadMul: 1, retreats: true, focusFire: false },
+  veteran: { reaction: 0.15, holdSeconds: 1.2, reloadMul: 1, spreadMul: 0.6, retreats: true, focusFire: false },
 } as const
 
+const HP_SCALE = 0.55
+const scaledHp = (hp: number) => Math.max(1, Math.round(hp * HP_SCALE))
+
 export const SHIP_SPECS = {
-  DD: { points: 2, maxHp: 90, maxSpeed: 120, accel: 60, turnRate: 1.6, radius: 11,
-    gun: { shells: 1, reload: 1.2, range: 420, damage: 6, shellSpeed: 420, spread: 0.035 },
+  DD: { points: 2, maxHp: scaledHp(90), maxSpeed: 90, accel: 60, turnRate: 1.6, radius: 11,
+    gun: { fan: 0, shells: 1, reload: 1.2, range: 420, damage: 6, shellSpeed: 420, spread: 0.035 },
     special: 'torpedo', detectRange: 380 },
-  CA: { points: 3, maxHp: 150, maxSpeed: 95, accel: 45, turnRate: 1.1, radius: 13,
-    gun: { shells: 2, reload: 1.6, range: 520, damage: 7, shellSpeed: 450, spread: 0.03 },
+  CA: { points: 3, maxHp: scaledHp(150), maxSpeed: 71, accel: 45, turnRate: 1.1, radius: 13,
+    gun: { fan: 0, shells: 2, reload: 1.6, range: 520, damage: 7, shellSpeed: 450, spread: 0.03 },
     special: 'radar', detectRange: 480 },
-  BB: { points: 4, maxHp: 240, maxSpeed: 70, accel: 30, turnRate: 0.7, radius: 15,
-    gun: { shells: 3, reload: 3, range: 650, damage: 10, shellSpeed: 480, spread: 0.025 },
+  BB: { points: 4, maxHp: scaledHp(240), maxSpeed: 53, accel: 30, turnRate: 0.7, radius: 15,
+    gun: { fan: 8, shells: 5, reload: 3, range: 650, damage: 8, shellSpeed: 480, spread: 0.025 },
     special: null, detectRange: 560 },
-  CV: { points: 4, maxHp: 120, maxSpeed: 65, accel: 30, turnRate: 0.7, radius: 15,
+  CV: { points: 4, maxHp: scaledHp(120), maxSpeed: 49, accel: 30, turnRate: 0.7, radius: 15,
     gun: null, special: 'planes', detectRange: 520 },
-  SS: { points: 3, maxHp: 60, maxSpeed: 60, accel: 30, turnRate: 1, radius: 10,
+  SS: { points: 3, maxHp: scaledHp(60), maxSpeed: 45, accel: 30, turnRate: 1, radius: 10,
     gun: null, special: 'subTorpedo', detectRange: 0 },
 } as const
 
@@ -47,7 +50,7 @@ type Point = { x: number, y: number }
 type Island = { points: Point[] }
 type Axis = -1 | 0 | 1
 export type PlayerInput = {
-  gear: Axis, rudder: Axis, fireAt: Point | null, fireForward: boolean, special: boolean
+  gear: Axis, rudder: Axis, fireAt: Point | null, fireForward: boolean, special: boolean, specialAt?: Point | null
 }
 export type GameEvent =
   | { type: 'hit' | 'sunk', sourceId: number, targetId: number, damage: number }
@@ -59,6 +62,8 @@ export type Ship = Point & {
   speed: number, gear: number, hp: number, alive: boolean, reload: number,
   specialCd: number, revealedUntil: number, radarUntil: number,
   seenTick: number, lastSeen: Point | null, targetId: number, readyTick: number,
+  holdUntil: number, holdReadyAt: number, holdRng: number,
+  probeUntil: number, patrolDir: -1 | 1,
   decision: PlayerInput, decisionTick: number
 }
 type Projectile = Point & {
@@ -75,12 +80,13 @@ export type MatchState = {
 const TAU = 2 * Math.PI
 const sweepTicks = Math.round(SWEEP_PERIOD / DT)
 const decisionTicks = 15
-export const SPECIAL_COOLDOWN = Object.freeze({ torpedo: 8, radar: 15, planes: 12, subTorpedo: 10 } as const)
-const radar = { range: 600, duration: 3, cooldown: SPECIAL_COOLDOWN.radar } as const
-const ddTorpedo = { count: 3, speed: 160, range: 450, cooldown: SPECIAL_COOLDOWN.torpedo } as const
+export const SPECIAL_COOLDOWN = Object.freeze({ torpedo: 8, radar: 20, planes: 8, subTorpedo: 10 } as const)
+export const RADAR = Object.freeze({ range: 750, duration: 9, cooldown: SPECIAL_COOLDOWN.radar, pulseEvery: 3 } as const)
+export const DD_TORPEDO = Object.freeze({ count: 3, speed: 160, range: 450, spacingDegrees: 8 } as const)
+const ddTorpedo = { ...DD_TORPEDO, cooldown: SPECIAL_COOLDOWN.torpedo } as const
 const subTorpedo = { count: 2, speed: 140, range: 400, cooldown: SPECIAL_COOLDOWN.subTorpedo } as const
-const torpedoSpacingDegrees = 8, torpedoDamage = 15
-const flightSpec = { count: 3, speed: 200, cooldown: SPECIAL_COOLDOWN.planes } as const
+const torpedoDamage = 15
+const flightSpec = { count: 3, speed: 240, cooldown: SPECIAL_COOLDOWN.planes } as const
 const bomb = { scatter: 30, radius: 30, damage: 8 } as const
 const airDefense = { range: 110, chance: 0.35 } as const
 
@@ -92,7 +98,11 @@ const wrap = (a: number) => a - TAU * Math.floor((a + Math.PI) / TAU)
 
 // Store only the counter in snapshots so replay state is structured-cloneable.
 function random(s: { rng: number }) {
-  let t = s.rng = (s.rng + 0x6d2b79f5) | 0
+  s.rng = (s.rng + 0x6d2b79f5) | 0
+  return mix(s.rng)
+}
+
+function mix(t: number) {
   t = Math.imul(t ^ (t >>> 15), t | 1)
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
   return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
@@ -192,9 +202,14 @@ export function createMatch(opts: {
     const row = teams[team]
     row.forEach((cls, i) => {
       const green = team === 'green'
+      const key = seed ^ Math.imul(ships.length + 1, 0x9e3779b9)
+      const probe = mix(key ^ 0x243f6a88)
+      const y = 150 + i * 200
       ships.push({
+        holdUntil: 0, holdReadyAt: 0, holdRng: key ^ 0xb7e15162,
+        probeUntil: cls === 'DD' ? 8 + 4*probe : 12 + 8*probe, patrolDir: y < 450 ? -1 : 1,
         id: ships.length, team, cls, isPlayer: green && !i && playerClass !== null,
-        x: (green ? 80 : 1360) + 160 * rng.next(), y: 150 + i * 200,
+        x: (green ? 80 : 1360) + 160 * rng.next(), y,
         heading: green ? 0 : Math.PI, gear: 2, speed: 0, alive: true, hp: SHIP_SPECS[cls].maxHp,
         reload: 0, specialCd: 0, revealedUntil: 0, radarUntil: 0, seenTick: -1, lastSeen: null,
         targetId: -1, readyTick: 0, decision: { ...idle }, decisionTick: -decisionTicks,
@@ -312,7 +327,7 @@ function observe(s: MatchState, p: Ship) {
     }
     const dx = p.x - q.x, dy = p.y - q.y
     const d2 = dx*dx + dy*dy
-    visible = d2 <= CLOSE_RANGE**2 || (q.radarUntil > expiryCutoff && d2 <= radar.range**2)
+    visible = d2 <= CLOSE_RANGE**2 || (q.radarUntil > expiryCutoff && d2 <= RADAR.range**2)
       || (swept && range > 0 && d2 <= range**2 && landfall(s, q, dx, dy) > 1)
   }
   if (visible) p.seenTick = s.tick
@@ -333,17 +348,31 @@ function lead(p: Ship, q: Ship, speed: number): Point {
   return { x: q.x + vx*t, y: q.y + vy*t }
 }
 
-function softLock(s: MatchState, p: Ship, range: number, speed: number) {
-  let best = Math.PI / 3, angle = p.heading
+export function autoTarget(s: MatchState, shooterId: number) {
+  const p = s.ships[shooterId]
+  if (!p?.alive) return -1
+  const gun = SHIP_SPECS[p.cls].gun
+  if (!gun) return -1
+  let best = -1, nearest = Infinity, angle = Infinity
   for (const q of s.ships) {
-    if (!q.alive || q.team === p.team || !opacity(s, q) || distance(p, q) > range) continue
+    if (!q.alive || q.team === p.team || !opacity(s, q)) continue
+    const d = distance(p, q)
     const diff = Math.abs(wrap(bearing(p, q) - p.heading))
-    if (diff <= best) {
-      best = diff
-      angle = bearing(p, lead(p, q, speed))
+    if (d > gun.range || diff > Math.PI/2) continue
+    if (d < nearest || (d === nearest && (diff < angle || (diff === angle && q.id < best)))) {
+      best = q.id
+      nearest = d
+      angle = diff
     }
   }
-  return angle
+  return best
+}
+
+export function aimPoint(s: MatchState, shooterId: number, targetId: number, speed?: number) {
+  const p = s.ships[shooterId], q = s.ships[targetId]
+  if (!p?.alive || !q?.alive || (p.team !== q.team && !opacity(s, q))) return null
+  const velocity = speed ?? SHIP_SPECS[p.cls].gun?.shellSpeed
+  return velocity && velocity > 0 && Number.isFinite(velocity) ? lead(p, q, velocity) : null
 }
 
 function targetFor(s: MatchState, p: Ship) {
@@ -355,9 +384,7 @@ function targetFor(s: MatchState, p: Ship) {
   return nearest
 }
 
-function course(s: MatchState, p: Ship, target: Ship | undefined, retreats: boolean) {
-  const dir = p.team === 'green' ? 1 : -1
-  const spec = SHIP_SPECS[p.cls]
+function formation(s: MatchState, p: Ship) {
   const player = s.ships[0]
   let x = 0, y = 0, count = 0, closer = 0
   for (const a of s.ships) {
@@ -368,7 +395,18 @@ function course(s: MatchState, p: Ship, target: Ship | undefined, retreats: bool
     if (player.isPlayer && p.team === player.team && !a.isPlayer && distance(a, player) < distance(p, player)) closer++
   }
   const center = count ? { x: x/count, y: y/count } : p
-  if (retreats && p.hp < spec.maxHp * 0.3 && distance(center, p) > 150) return bearing(p, center)
+  return { center, count, x, y, closer }
+}
+
+function retreating(p: Ship, center: Point, enabled: boolean) {
+  return enabled && p.hp < SHIP_SPECS[p.cls].maxHp * 0.3 && distance(center, p) > 150
+}
+
+function course(s: MatchState, p: Ship, target: Ship | undefined, group: ReturnType<typeof formation>) {
+  const { count, x, y, closer } = group
+  const dir = p.team === 'green' ? 1 : -1
+  const spec = SHIP_SPECS[p.cls]
+  const player = s.ships[0]
   if (p.cls === 'CV' && !count) {
     const home = { x: WORLD_W/2 - dir*640, y: WORLD_H/2 }
     const back = bearing(p, home)
@@ -399,8 +437,26 @@ function course(s: MatchState, p: Ship, target: Ship | undefined, retreats: bool
   return bearing(p, { x: 800 + dir*640, y: 450 })
 }
 
-function steer(s: MatchState, p: Ship, angle: number) {
-  // Take a tangent on the nearer side, turning outwards near the shore.
+function probeLimit(s: MatchState, p: Ship, retreat: boolean) {
+  if (retreat || p.cls === 'CV') return null
+  if (s.tick * DT >= p.probeUntil) return null
+  const dir = p.team === 'green' ? 1 : -1
+  const gap = dir * ((dir === 1 ? 640 : 960) - p.x)
+  return gap < -30 ? null : { dir, gap }
+}
+
+function probeCourse(p: Ship, angle: number, { dir, gap }: { dir: number, gap: number }) {
+  const spec = SHIP_SPECS[p.cls]
+  const v = Math.max(0, p.speed)
+  const ahead = v*v/(2*spec.accel) + v/spec.turnRate + v*decisionTicks*DT
+  if (gap >= 15 && dir*Math.cos(angle)*ahead <= gap) return null
+  if (p.y <= 150) p.patrolDir = 1
+  if (p.y >= 750) p.patrolDir = -1
+  const bias = gap < 15 ? dir * 20*Math.PI/180 : 0
+  return p.patrolDir * (Math.PI/2 + bias)
+}
+
+function steer(s: MatchState, p: Ship, angle: number, patrol: boolean, probeDir: number | undefined) {
   let nearest = Infinity
   const desired = angle
   for (const { points } of s.islands) {
@@ -419,7 +475,12 @@ function steer(s: MatchState, p: Ship, angle: number) {
     const limit = Math.acos(clamp((gap - 65) / 100, -0.85, 0.85))
     if (Math.abs(offset) >= limit && Math.abs(current) >= limit) continue
     const side = Math.abs(current) > 0.2 ? current : offset
-    angle = toward + Math.sign(side || 1) * limit
+    if (probeDir !== undefined) {
+      const left = toward - limit, right = toward + limit
+      angle = probeDir * Math.cos(left) < probeDir * Math.cos(right) ? left : right
+    } else {
+      angle = toward + Math.sign(side || 1) * limit
+    }
     nearest = gap
   }
   if (nearest === Infinity) {
@@ -427,7 +488,15 @@ function steer(s: MatchState, p: Ship, angle: number) {
     const y = clamp(p.y + 120*Math.sin(angle), 65, WORLD_H - 65)
     angle = Math.atan2(y - p.y, x - p.x)
   }
-  const delta = wrap(angle - p.heading)
+  let delta = wrap(angle - p.heading)
+  if (patrol && nearest === Infinity) {
+    // Unwrap around the enemy-facing direction so a reversal turns through home.
+    const forward = p.team === 'green' ? 0 : Math.PI
+    const h = p.heading
+    const heading = ((h % TAU) + TAU) % TAU
+    const start = (heading - forward + TAU) % TAU
+    if (start !== 0) delta = (angle - forward + TAU) % TAU - start
+  }
   const deadband = SHIP_SPECS[p.cls].turnRate * 0.125
   const rudder: Axis = Math.abs(delta) <= deadband ? 0 : delta > 0 ? 1 : -1
   const gear = Math.abs(delta) > 1.2 ? 1 : nearest < 100 ? 2 : 3
@@ -446,7 +515,23 @@ export function aiInput(s: MatchState, shipId: number, difficulty: Difficulty): 
   return { ...input, fireAt: input.fireAt && { ...input.fireAt } }
 }
 
-function decide(s: MatchState, p: Ship, difficulty: Difficulty): PlayerInput {
+function unsafeToHold(s: MatchState, p: Ship, count: number, retreats: boolean) {
+  const spec = SHIP_SPECS[p.cls]
+  if (retreats && p.hp < spec.maxHp * 0.3 && retreating(p, formation(s, p).center, retreats)) return true
+  const ahead = 60 + spec.radius
+  if (landfall(s, p, ahead*Math.cos(p.heading), ahead*Math.sin(p.heading)) <= 1) return true
+  for (let i = 0; i < count; i++) {
+    const t = s.torpedoes[i]
+    if (s.ships[t.sourceId].team === p.team) continue
+    const dx = p.x-t.x, dy = p.y-t.y
+    const x = Math.cos(t.heading), y = Math.sin(t.heading)
+    const along = clamp(dx*x + dy*y, 0, Math.min(t.remaining, 3*t.speed))
+    if (Math.hypot(dx - along*x, dy - along*y) <= spec.radius + 20) return true
+  }
+  return false
+}
+
+function decide(s: MatchState, p: Ship, difficulty: Difficulty, count = s.torpedoes.length): PlayerInput {
   const fresh = s.tick - p.decisionTick >= decisionTicks
   if (fresh) {
     const { input, id, readyTick } = planDecision(s, p, difficulty)
@@ -457,9 +542,12 @@ function decide(s: MatchState, p: Ship, difficulty: Difficulty): PlayerInput {
   }
   // Hold the intent between decisions, but shift only once and respect this frame's timers.
   const intent = p.decision
+  const now = s.tick * DT
+  if (now < p.holdUntil && unsafeToHold(s, p, count, DIFFICULTY[difficulty].retreats)) p.holdUntil = now
+  const holding = now < p.holdUntil
   return {
-    gear: fresh ? intent.gear : 0,
-    rudder: intent.rudder,
+    gear: holding ? Math.sign(1 - p.gear) as Axis : fresh ? intent.gear : 0,
+    rudder: holding ? 0 : intent.rudder,
     fireAt: p.reload ? null : intent.fireAt,
     fireForward: !p.reload && intent.fireForward,
     special: !p.specialCd && intent.special,
@@ -471,8 +559,12 @@ function planDecision(s: MatchState, p: Ship, difficulty: Difficulty) {
   const target = targetFor(s, p)
   const id = target?.id ?? -1
   const readyTick = id === p.targetId ? p.readyTick : s.tick + Math.round(policy.reaction / DT)
-  const angle = course(s, p, target, policy.retreats)
-  const move = angle === null ? { gear: 1, rudder: 0 as Axis } : steer(s, p, angle)
+  const group = formation(s, p)
+  const retreat = retreating(p, group.center, policy.retreats)
+  const angle = retreat ? bearing(p, group.center) : course(s, p, target, group)
+  const probe = probeLimit(s, p, retreat)
+  const patrol = probe && angle !== null ? probeCourse(p, angle, probe) : null
+  const move = angle === null ? { gear: 1, rudder: 0 as Axis } : steer(s, p, patrol ?? angle, patrol !== null, probe?.dir)
   const input: PlayerInput = { ...idle, gear: Math.sign(move.gear - p.gear) as Axis, rudder: move.rudder }
   const gun = SHIP_SPECS[p.cls].gun
   if (target && s.tick >= readyTick) {
@@ -480,7 +572,7 @@ function planDecision(s: MatchState, p: Ship, difficulty: Difficulty) {
     if (gun && d <= gun.range) input.fireAt = lead(p, target, gun.shellSpeed)
     if (p.cls === 'DD') input.special = d <= ddTorpedo.range && Math.abs(wrap(bearing(p, lead(p, target, ddTorpedo.speed)) - p.heading)) < 0.22
     if (p.cls === 'SS') input.special = d <= subTorpedo.range
-    if (p.cls === 'CA') input.special = d <= radar.range
+    if (p.cls === 'CA') input.special = d <= RADAR.range
   }
   if (p.cls === 'CV') input.special = s.tick >= readyTick && s.ships.some(a => a.team !== p.team && a.alive && a.lastSeen)
   return { input, id, readyTick }
@@ -490,22 +582,29 @@ function launch(s: MatchState, p: Ship, input: PlayerInput, difficulty: Difficul
   const gun = SHIP_SPECS[p.cls].gun
   const now = s.tick * DT
   if (gun && !p.reload && (input.fireAt || input.fireForward)) {
-    const direction = input.fireAt ? bearing(p, input.fireAt) : softLock(s, p, gun.range, gun.shellSpeed)
+    const aim = input.fireAt ?? aimPoint(s, p.id, autoTarget(s, p.id))
+    const direction = aim ? bearing(p, aim) : p.heading
     const sigma = gun.spread * (p.isPlayer ? 1 : DIFFICULTY[difficulty].spreadMul)
     for (let i = 0; i < gun.shells; i++) {
       const noise = Math.sqrt(-2 * Math.log(1 - random(s))) * Math.cos(TAU * random(s))
-      s.shells.push({ x: p.x, y: p.y, sourceId: p.id, heading: direction + sigma*noise,
+      s.shells.push({ x: p.x, y: p.y, sourceId: p.id, heading: direction + (i - (gun.shells-1)/2)*gun.fan*Math.PI/720 + sigma*noise,
         speed: gun.shellSpeed, remaining: gun.range, damage: gun.damage })
     }
     if (p.isPlayer) s.stats.shotsFired += gun.shells
-    p.reload = gun.reload
+    const policy = DIFFICULTY[difficulty]
+    p.reload = gun.reload * (p.isPlayer ? 1 : policy.reloadMul)
+    if (!p.isPlayer && now >= p.holdReadyAt && now >= p.holdUntil) {
+      p.holdRng = (p.holdRng + 0x6d2b79f5) | 0
+      p.holdUntil = now + policy.holdSeconds * (0.7 + 0.6 * mix(p.holdRng))
+      p.holdReadyAt = p.holdUntil + policy.holdSeconds
+    }
     p.revealedUntil = now + FIRE_REVEAL_SECONDS
     s.events.push({ type: 'fire', sourceId: p.id })
   }
   if (!input.special || p.specialCd || p.cls === 'BB') return
   if (p.cls === 'CA') {
-    p.specialCd = radar.cooldown
-    p.radarUntil = now + radar.duration
+    p.specialCd = RADAR.cooldown
+    p.radarUntil = now + RADAR.duration
     s.events.push({ type: 'radar', sourceId: p.id })
     return
   }
@@ -526,10 +625,12 @@ function launch(s: MatchState, p: Ship, input: PlayerInput, difficulty: Difficul
     const q = s.ships[p.targetId]
     if (sub && (!q?.alive || !opacity(s, q))) return
     const spec = sub ? subTorpedo : ddTorpedo
-    const heading = sub ? bearing(p, lead(p, q, spec.speed)) : p.heading
+    const heading = sub ? bearing(p, lead(p, q, spec.speed))
+      : p.isPlayer && input.specialAt && distance(p, input.specialAt) >= 1
+        ? bearing(p, input.specialAt) : p.heading
     for (let i = 0; i < spec.count; i++) {
       s.torpedoes.push({ x: p.x, y: p.y, sourceId: p.id,
-        heading: heading + (i - (spec.count - 1)/2)*torpedoSpacingDegrees*Math.PI/180,
+        heading: heading + (i - (spec.count - 1)/2)*DD_TORPEDO.spacingDegrees*Math.PI/180,
         speed: spec.speed, remaining: spec.range, damage: torpedoDamage })
     }
     p.specialCd = spec.cooldown
@@ -664,6 +765,8 @@ function normalizeInput(input: Partial<PlayerInput>): PlayerInput {
       ? { x: finite(point.x), y: finite(point.y) } : null,
     fireForward: input.fireForward === true,
     special: input.special === true,
+    specialAt: input.specialAt && Number.isFinite(input.specialAt.x) && Number.isFinite(input.specialAt.y)
+      ? { ...input.specialAt } : null,
   }
 }
 
@@ -685,10 +788,11 @@ export function step(s: MatchState, input: PlayerInput | null): MatchState {
   s.events.length = 0
   beginFrame(s)
   const actions: PlayerInput[] = []
+  const torpedoCount = s.torpedoes.length
   for (const p of s.ships) {
     if (!p.alive) continue
     const difficulty = p.team === 'green' ? 'officer' : s.difficulty
-    const action = p.isPlayer ? input ?? idle : decide(s, p, difficulty)
+    const action = p.isPlayer ? input ?? idle : decide(s, p, difficulty, torpedoCount)
     actions[p.id] = action
     launch(s, p, action, difficulty)
   }

@@ -21,6 +21,7 @@ import assert from 'node:assert/strict';
 import { openDebug, closeAll, naval, getState, touchScreen, sizeName, replay, wrapAngle, sleep, IDLE, E, CDP_SKIP, IS_WEBKIT } from './helpers/browser.mjs';
 import { INTERACTION, SIZE_CONCURRENCY } from './helpers/devices.mjs';
 import { centreOf } from './helpers/touch.mjs';
+import { tapAim } from './helpers/c2.mjs';
 
 const RANGE = E.SHIP_SPECS.DD.gun.range;
 const EXACT = 1e-6;
@@ -53,11 +54,13 @@ async function teardown(o) {
 // Raw CDP touch with an explicit timestamp (seconds since the epoch).
 const rawTouch = (cdp, type, points, timestamp) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p) => ({ x: p.x, y: p.y, id: 0, radiusX: 1, radiusY: 1, force: 1 })), ...(timestamp ? { timestamp } : {}) });
 
+// v26 (C plan v3.9 C2.11): `angle` may also be a fireAt point (a tap with a target fires at autoTarget's aimPoint;
+// helpers/c2.mjs tapAim returns that point, or the angle when there is no target).
 async function fireCheck(page, before, angle, tol) {
   const p = before.ships[0];
   await naval(page, 'advance', 1);
   const s = await getState(page);
-  const want = replay(before, 1, { ...IDLE, fireAt: { x: p.x + Math.cos(angle) * RANGE, y: p.y + Math.sin(angle) * RANGE } });
+  const want = replay(before, 1, { ...IDLE, fireAt: typeof angle === 'number' ? { x: p.x + Math.cos(angle) * RANGE, y: p.y + Math.sin(angle) * RANGE } : angle });
   const got = s.shells.filter((x) => x.sourceId === 0);
   const exp = want.shells.filter((x) => x.sourceId === 0);
   const out = [];
@@ -158,17 +161,18 @@ describe('B3 4.9 / review round 2 fire key rules (DD, frozen, CDP touch)', { con
         const fix = await aim(page);
         assert.ok(fix && fix.follow === false && Math.abs(wrapAngle(fix.angle - A)) <= fingerTol(40) + 1e-9, `setup: getAim after the 40 px drag towards -135 deg ${JSON.stringify(fix)}`);
         const want = { angle: fix.angle, follow: false };
+        // v26 (C2.11): the two quick taps are taps (auto-aim when there is a target); the still hold is not.
         const presses = [
-          ['a quick tap at the centre', async () => { await touch.start([{ ...fire, id: 0 }]); await touch.end(); }],
-          ['a quick tap landing 17 px right of the centre, sliding 4 px inwards', async () => { await touch.start([{ ...off(fire, 17, 0), id: 0 }]); await touch.move([{ ...off(fire, 15, 0), id: 0 }]); await touch.move([{ ...off(fire, 13, 0), id: 0 }]); await touch.end(); }],
-          ['a still 300 ms hold 30 px below the centre', async () => { await touch.start([{ ...off(fire, 0, 30), id: 0 }]); await sleep(300); await touch.end(); }],
+          ['a quick tap at the centre', true, async () => { await touch.start([{ ...fire, id: 0 }]); await touch.end(); }],
+          ['a quick tap landing 17 px right of the centre, sliding 4 px inwards', true, async () => { await touch.start([{ ...off(fire, 17, 0), id: 0 }]); await touch.move([{ ...off(fire, 15, 0), id: 0 }]); await touch.move([{ ...off(fire, 13, 0), id: 0 }]); await touch.end(); }],
+          ['a still 300 ms hold 30 px below the centre', false, async () => { await touch.start([{ ...off(fire, 0, 30), id: 0 }]); await sleep(300); await touch.end(); }],
         ];
-        for (const [what, press] of presses) {
+        for (const [what, isTap, press] of presses) {
           await reloadOut(page);
           const before = await getState(page);
           await press();
           await frames(page);
-          const p = await fireCheck(page, before, want.angle, EXACT);
+          const p = await fireCheck(page, before, isTap ? tapAim(before, want.angle) : want.angle, EXACT);
           assert.deepEqual(p, [], `${what} from a fixed aim: must fire along the fixed aim ${want.angle} (B plan 4.8 items 1 and 2)`);
           const a = await aim(page);
           assert.ok(aimSame(a, want), `getAim after ${what}: ${JSON.stringify(a)}, expected ${JSON.stringify(want)} (the press without a drag must not change the aim)`);
@@ -190,8 +194,8 @@ describe('B3 4.9 / review round 2 fire key rules (DD, frozen, CDP touch)', { con
         await frames(page);
         await touch.end();
         await frames(page);
-        let p = await fireCheck(page, before, before.ships[0].heading, EXACT);
-        assert.deepEqual(p, [], 'moved 11 px from the touch-down point: not a drag, must fire along the bow (12 px rule)');
+        let p = await fireCheck(page, before, tapAim(before, before.ships[0].heading), EXACT); // v26: C2.11
+        assert.deepEqual(p, [], 'moved 11 px from the touch-down point: not a drag, must fire along the bow (12 px rule; v26: or at the autoTarget aimPoint)');
         assert.equal((await aim(page)).follow, true, 'getAim().follow after the 11 px press');
         await reloadOut(page);
         before = await getState(page);

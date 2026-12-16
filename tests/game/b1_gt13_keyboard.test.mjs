@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openDebug, closeAll, naval, getState, rootFocus, waitPhase, phase, E, IDLE, timeGroup, sleep, pollUntil, TAB_KEY } from './helpers/browser.mjs';
 import { assertStateNear } from './helpers/approx.mjs';
+import { torpedoTapAt } from './helpers/c2.mjs';
 
 const OPEN = { seed: 7, ship: 'DD' };
 const inp = (o) => ({ ...IDLE, ...o });
@@ -95,7 +96,9 @@ test('B1 GT13 rudder: hold D, advance(30) turns clockwise (heading increases); a
   }
 });
 
-test('B1 GT13 Space -> fire event (fireForward), E -> torpedo event (DD special); each consumed by one step', async () => {
+// v26 (C plan v3.9 C2.1 / C2.5): E is the hidden alternate of U; a quick E press is a tap, which aims the torpedoes at
+// autoTarget's torpedo lead point (specialAt; null = bow when there is no target).
+test('B1 GT13 Space -> fire event (fireForward), E -> torpedo event (DD special, tap: specialAt = torpedo lead point or bow); each consumed by one step', async () => {
   const { page, context } = await frozen();
   try {
     let s = await getState(page);
@@ -103,7 +106,7 @@ test('B1 GT13 Space -> fire event (fireForward), E -> torpedo event (DD special)
     s = await advanceAndCompare(page, s, 1, inp({ fireForward: true }), null, 'Space');
     assert.ok(s.events.some((e) => e.type === 'fire' && e.sourceId === 0), `events after Space: ${JSON.stringify(s.events)}`);
     await page.keyboard.press('e');
-    s = await advanceAndCompare(page, s, 1, inp({ special: true }), null, 'E');
+    s = await advanceAndCompare(page, s, 1, inp({ special: true, specialAt: torpedoTapAt(s) }), null, 'E');
     assert.ok(s.events.some((e) => e.type === 'torpedo' && e.sourceId === 0), `events after E: ${JSON.stringify(s.events)}`);
     s = await advanceAndCompare(page, s, 1, null, null, 'next frame (nothing pending)');
   } finally {
@@ -196,7 +199,8 @@ test('B1 GT13 R restarts the same ship: from the end layer and from the pause la
   }
 });
 
-const GAME_KEYS = [' ', 'w', 'a', 's', 'd', 'e', 'p', 'r', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+// v26 (C plan v3.9 C2.1): j and u join the game keys.
+const GAME_KEYS = [' ', 'w', 'a', 's', 'd', 'e', 'j', 'u', 'p', 'r', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 const RECORD_KEYDOWNS = `
   window.__kd = [];
   window.addEventListener('keydown', (e) => { window.__kd.push(e); });
@@ -227,11 +231,11 @@ test('B1 GT13 focus outside the root: game keys are not prevented (defaultPreven
   }
 });
 
-test('B1 D11 root focused: game keys (Space, arrows, W/A/S/D, E) are prevented', async () => {
+test('B1 D11 root focused: game keys (Space, arrows, W/A/S/D, E, and v26 J/U) are prevented', async () => {
   const { page, context } = await frozen();
   try {
     await page.evaluate(RECORD_KEYDOWNS);
-    const keys = [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'e'];
+    const keys = [' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'e', 'j', 'u']; // v26: j, u (C2.1)
     for (const k of keys) await page.keyboard.press(k);
     const kd = await page.evaluate(() => window.__kd.map((e) => [e.key, e.defaultPrevented]));
     assert.deepEqual(kd.filter((x) => !x[1]), [], `not prevented with the root focused: ${JSON.stringify(kd)}`);

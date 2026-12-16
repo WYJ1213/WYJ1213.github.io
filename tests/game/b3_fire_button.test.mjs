@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { openDebug, closeAll, naval, getState, touchScreen, sizeName, replay, wrapAngle, sleep, IDLE, E, CDP_SKIP } from './helpers/browser.mjs';
 import { INTERACTION, SIZE_CONCURRENCY } from './helpers/devices.mjs';
 import { centreOf, seaPoint } from './helpers/touch.mjs';
+import { tapAim } from './helpers/c2.mjs';
 
 const TOL = (3 * Math.PI) / 180; // getAim angle checks
 // v16 (review gap h): shots along the bow / current aim within 1e-6 rad; shots along a finger direction within
@@ -41,9 +42,11 @@ const fireAttr = (page) => page.evaluate((s) => { const f = window.__gh.root().q
 const firedNow = (s) => s.events.some((e) => e.type === 'fire' && e.sourceId === 0);
 
 // Advance one frame and compare the player's new shells with a replay that fires at `angle`.
+// v26 (C plan v3.9 C2.11): `angle` may also be a fireAt point (a tap with a target fires at autoTarget's aimPoint;
+// helpers/c2.mjs tapAim returns that point, or the angle when there is no target).
 async function fireCheck(page, before, angle, tol) {
   const p = before.ships[0];
-  const fireAt = { x: p.x + Math.cos(angle) * RANGE, y: p.y + Math.sin(angle) * RANGE };
+  const fireAt = typeof angle === 'number' ? { x: p.x + Math.cos(angle) * RANGE, y: p.y + Math.sin(angle) * RANGE } : angle;
   await naval(page, 'advance', 1);
   const s = await getState(page);
   const want = replay(before, 1, { ...IDLE, fireAt });
@@ -93,7 +96,7 @@ describe('B3 4.6 fire button (DD), interaction subset', { concurrency: SIZE_CONC
         assert.deepEqual(await fireAttr(page), { ready: 'true', aiming: 'false' });
         await touch.tap({ x: fire.x, y: fire.y, id: 0 });
         assert.equal((await fireAttr(page)).aiming, 'false', 'data-aiming after a tap');
-        const r = await fireCheck(page, s, s.ships[0].heading, EXACT);
+        const r = await fireCheck(page, s, tapAim(s, s.ships[0].heading), EXACT); // v26: C2.11 tap auto-aims when there is a target
         assert.deepEqual(r.problems, []);
         a = await aim(page);
         assert.equal(a.follow, true, 'getAim().follow after a tap');

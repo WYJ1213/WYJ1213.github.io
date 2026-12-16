@@ -1,3 +1,16 @@
+const help = 'W/S throttle · A/D rudder · Click to fire · J auto-aim · U or right-click special · Esc to pause'
+export const controlsCopy = {
+  alertMark: '!', slash: '/',
+  assist: 'Aim assist', on: 'On', off: 'Off',
+  more: 'Scroll for more ↓', banner: 'Watch only. Turn your phone sideways to play.',
+  DD: 'torpedoes (tap: auto-aim)', CA: 'radar pulse',
+  rows: help.split(' · ').map(part => {
+    const words = part.replace(' to ', ' ').split(' ')
+    const label = words.pop()!
+    return { label, keys: words.join(' ').replace('right-click', 'Right-click').split(' or ') }
+  }),
+}
+
 export const GAME_COPY = {
   chooseShip: 'Choose your ship',
   ships: {
@@ -25,9 +38,9 @@ export const GAME_COPY = {
   hud: { time: 'Time', score: 'Score', streak: 'Streak', guns: 'Guns', speed: 'Speed',
     gears: ['R', '0', '1/2', 'Full'],
     specials: { torpedo: 'Torpedoes', radar: 'Radar pulse' } },
-  help: 'W/S throttle · A/D rudder · Click or Space to fire · E special · Esc to pause',
+  help, controls: controlsCopy,
   touch: { fire: 'Fire' },
-  touchHelp: 'Left stick to steer · Fire button: tap to shoot, hold to aim · Small button for special',
+  touchHelp: 'Left stick to steer · Fire button: tap to auto-aim, hold to aim · Small button for special',
   focusHint: 'Click the radar to take the helm.',
   pause: 'Pause',
   paused: 'Paused',

@@ -449,7 +449,16 @@ for (const [name, PP, CV0, h0] of [['spawn', { x: 700, y: 450 }, { x: 900, y: 45
   });
 }
 
-test('GT6 D5 AI decides every 15 frames: the rudder (read from per-frame heading changes) only changes on one 15-frame phase', () => {
+// C plan v3.1 C1.3 (v3.1 addition): the AI DD now holds after firing (rudder 0 and gear toward index 1 on every
+// frame of a hold). A frame is under the hold override when now < holdUntil as it was BEFORE that step (the
+// firing frame writes holdUntil but its movement input was made before the shot, so the hold counts from the
+// next frame), unless that step ended the hold early (holdUntil set to now). The 15-frame phase check is kept
+// unchanged for rudder changes between two frames that are both outside the override; changes at the frame a
+// hold starts to apply or stops applying are left out. New per-frame checks: the first frame of a hold has
+// rudder 0; in a hold the gear moves one step toward index 1 every frame; after a natural or early end the
+// rudder is the cached decision again. The scene runs 1800 frames (was 900) so that at least 8 rudder changes
+// still fall outside holds (the non-vacuity threshold is unchanged).
+test('GT6 D5 AI decides every 15 frames: the rudder (read from per-frame heading changes) only changes on one 15-frame phase (frames outside C1.3 holds); hold frames follow the per-frame override', () => {
   const { state: st } = findMatch({ playerClass: 'BB', difficulty: 'officer' }, (s) => reds(s).some((r) => r.cls === 'DD'));
   const R = reds(st).find((r) => r.cls === 'DD');
   isolate(st, [0, R.id]);
@@ -460,8 +469,10 @@ test('GT6 D5 AI decides every 15 frames: the rudder (read from per-frame heading
   const tr = E.SHIP_SPECS.DD.turnRate * E.DT;
   let target = RP;
   const rud = [];
+  const held = []; // override in effect on this frame
+  const recs = [];
   let prevH = R.heading;
-  for (let f = 0; f < 900; f++) {
+  for (let f = 0; f < 1800; f++) {
     if (f % 7 === 0) target = polarFrom(RP, rng.next() * 2 * Math.PI, 400);
     pin(p, target.x, target.y, 0);
     p.revealedUntil = 1e9;
@@ -469,43 +480,56 @@ test('GT6 D5 AI decides every 15 frames: the rudder (read from per-frame heading
     pinPos(R, RP.x, RP.y);
     refill(R);
     prevH = R.heading;
+    const h0 = R.holdUntil;
+    const g0 = R.gear;
     E.step(st, null);
+    const now = st.tick * E.DT;
     const k = wrapAngle(R.heading - prevH) / tr;
     const r = Math.round(k);
     assert.ok(Math.abs(k - r) < 0.05 && Math.abs(r) <= 1, `frame ${f}: heading change ${k.toFixed(3)} x turnRate*DT is not a rudder of -1, 0 or 1`);
+    const early = typeof h0 === 'number' && R.holdUntil < h0 - 1e-12;
+    const inHold = typeof h0 === 'number' && now < h0 - 1e-9 && !early;
     rud.push(r);
+    held.push(inHold);
+    recs.push({ f, r, g0, g1: R.gear, inHold, early, decRudder: R.decision.rudder });
   }
   const changes = [];
-  for (let f = 1; f < rud.length; f++) if (rud[f] !== rud[f - 1]) changes.push(f);
-  assert.ok(changes.length >= 8, `only ${changes.length} rudder changes; the scenario does not exercise decisions`);
+  for (let f = 1; f < rud.length; f++) if (rud[f] !== rud[f - 1] && !held[f] && !held[f - 1]) changes.push(f);
+  assert.ok(changes.length >= 8, `only ${changes.length} rudder changes outside holds; the scenario does not exercise decisions`);
   const phases = [...new Set(changes.map((f) => f % 15))];
-  assert.equal(phases.length, 1, `rudder changed on frames with different phases mod 15: ${changes.slice(0, 12).join(',')}`);
+  assert.equal(phases.length, 1, `rudder changed on frames with different phases mod 15 (outside holds): ${changes.slice(0, 12).join(',')}`);
+  // C1.3 per-frame checks.
+  let starts = 0;
+  let ends = 0;
+  for (let i = 0; i < recs.length; i++) {
+    const x = recs[i];
+    if (x.inHold) {
+      if (i > 0 && !recs[i - 1].inHold) {
+        starts++;
+        assert.equal(x.r, 0, `frame ${x.f}: first frame of a hold has rudder ${x.r}`);
+      }
+      assert.equal(x.r, 0, `frame ${x.f}: rudder ${x.r} in a hold`);
+      assert.equal(x.g1, x.g0 + Math.sign(1 - x.g0), `frame ${x.f}: gear ${x.g0} -> ${x.g1} in a hold; must step toward index 1`);
+    } else {
+      if (i > 0 && recs[i - 1].inHold) ends++;
+      assert.equal(x.r, Math.sign(x.decRudder), `frame ${x.f}: rudder ${x.r} outside a hold, cached decision ${x.decRudder}`);
+    }
+  }
+  assert.ok(starts >= 5 && ends >= 5, `the 30 s scene must contain holds (C1.3 Ship.holdUntil ${typeof R.holdUntil}): ${starts} hold starts, ${ends} ends`);
 });
 
-// Inverse of the standard normal CDF by bisection on an erf approximation (Abramowitz-Stegun 7.1.26).
-function erf(x) {
-  const t = 1 / (1 + 0.3275911 * Math.abs(x));
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
-  return x >= 0 ? y : -y;
-}
-const phi = (z) => 0.5 * (1 + erf(z / Math.SQRT2));
-function phiInv(p) {
-  let lo = -10;
-  let hi = 10;
-  for (let i = 0; i < 100; i++) {
-    const m = (lo + hi) / 2;
-    if (phi(m) < p) lo = m;
-    else hi = m;
-  }
-  return (lo + hi) / 2;
-}
-
-test('GT6 D5 spreadMul: an AI BB firing at a still target 600 away scatters with sd ~ spread x spreadMul (recruit:officer:veteran = 1.6:1:0.6)', () => {
+// C plan v3.1 C1.5: the BB fires a fan, so the hit rate no longer measures the scatter. The fan base angle is
+// taken off first: right after each AI volley, shell i (state.shells, firing order) minus the aim direction (the
+// still target's bearing; no lead needed) minus (i - 2) x fan/4 is the Gaussian part. Its sd per difficulty is
+// compared exactly as before: officer sd vs spread x 1 within 25%, recruit/officer and veteran/officer ratios vs
+// the DIFFICULTY.spreadMul ratios within 25% (C1.3: recruit spreadMul 2.0, so recruit:officer:veteran = 2.0:1:0.6).
+test('GT6 D5 spreadMul: an AI BB firing at a still target 600 away scatters with sd ~ spread x spreadMul after the C1.5 fan base angle is taken off (recruit:officer:veteran = 2.0:1:0.6)', () => {
   const D = 600;
   const sigma = {};
+  const g0 = E.SHIP_SPECS.BB.gun;
+  assert.equal(g0.fan, 8, 'precondition: BB.gun.fan must be 8 deg (C1.5)');
   for (const difficulty of ['recruit', 'officer', 'veteran']) {
-    let shells = 0;
-    let hits = 0;
+    const res = [];
     let from = 1;
     for (let m = 0; m < 2; m++) {
       const { state: st, seed } = findMatch({ playerClass: 'BB', difficulty }, (s) => reds(s).some((r) => r.cls === 'BB'), from);
@@ -515,7 +539,6 @@ test('GT6 D5 spreadMul: an AI BB firing at a still target 600 away scatters with
       setIslands(st, []);
       const p = ship(st, 0);
       const g = gunOf(G);
-      const flight = Math.ceil(D / g.shellSpeed / E.DT) + 5;
       const N = frames(230);
       for (let f = 0; f < N && !st.result; f++) {
         pin(p, 400, 450, 0);
@@ -525,14 +548,19 @@ test('GT6 D5 spreadMul: an AI BB firing at a still target 600 away scatters with
         refill(G);
         const r0 = G.reload;
         E.step(st, null);
-        if (f < N - flight && G.reload > r0 + 1e-9) shells += g.shells;
-        hits += hitEvents(st, (e) => e.sourceId === G.id && e.targetId === 0).length;
+        if (!(G.reload > r0 + 1e-9)) continue;
+        const aim = Math.atan2(450 - 450, 400 - (400 + D));
+        const vol = st.shells.filter((x) => x.sourceId === G.id).slice(-g.shells);
+        assert.equal(vol.length, g.shells, 'precondition: a whole volley in state.shells');
+        vol.forEach((x, i) => {
+          let d = x.heading - aim - (i - (g.shells - 1) / 2) * (g.fan / (g.shells - 1)) * DEG;
+          d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+          res.push(d);
+        });
       }
     }
-    assert.ok(shells >= 200, `${difficulty}: only ${shells} shells`);
-    const pHit = Math.min(hits / shells, 0.999);
-    const r = E.SHIP_SPECS.BB.radius;
-    sigma[difficulty] = Math.asin(r / D) / phiInv((1 + pHit) / 2);
+    assert.ok(res.length >= 200, `${difficulty}: only ${res.length} shells`);
+    sigma[difficulty] = Math.sqrt(res.reduce((a, x) => a + x * x, 0) / res.length);
   }
   const base = E.SHIP_SPECS.BB.gun.spread;
   const ratio = (d) => sigma[d] / sigma.officer;

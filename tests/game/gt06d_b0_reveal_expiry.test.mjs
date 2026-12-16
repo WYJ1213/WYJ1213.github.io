@@ -1,5 +1,6 @@
 // B0 regression test R3 (plan B, section 1.1): a firing reveal and a radar pulse last exactly
-// FIRE_REVEAL_SECONDS / 3 s = 180 frames from the frame F they take effect, for every start frame.
+// FIRE_REVEAL_SECONDS (3 s = 180 frames) / the radar duration (C plan v3.1 C1.7: 9 s = 540 frames; was 3 s)
+// from the frame F they take effect, for every start frame.
 // F = state.tick after the step that fires (or pulses). Expected, with every other source of visibility
 // excluded: visibility 1 after the steps that end on ticks F .. F+179; on tick F+180 the reveal is no longer
 // refreshed and visibility is 1 - DT/FADE_SECONDS (tolerance 1e-9); on tick F+181 it is 1 - 2*DT/FADE_SECONDS
@@ -12,7 +13,7 @@ import assert from 'node:assert/strict';
 import { E, ship, isolate, setIslands, pin, refill, findMatch, reds, greens, vis } from './helpers/scenario.mjs';
 
 const N = Math.round(E.FIRE_REVEAL_SECONDS / E.DT);
-const RADAR_FRAMES = Math.round(3 / E.DT); // plan 3.2: radar pulse lasts 3 s
+const RADAR_FRAMES = Math.round(9 / E.DT); // C plan v3.1 C1.7: radar pulse lasts 9 s (plan 3.2 had 3 s)
 const LAST = Math.round(E.MATCH_SECONDS / E.DT);
 const DECAY = E.DT / E.FADE_SECONDS;
 
@@ -70,10 +71,10 @@ test('B0 R3 a firing reveal lasts exactly FIRE_REVEAL_SECONDS (180 frames) for e
   assert.equal(fullChecks, LAST - N - 1, 'every start frame with F + 181 <= 14400 must be checked in full');
 });
 
-test('B0 R3 a radar pulse lasts exactly 3 s (180 frames) for every start frame F, then the target fades by DT/FADE_SECONDS per frame', () => {
+test('B0 R3 (C1.7) a radar pulse lasts exactly 9 s (540 frames) for every start frame F, then the target fades by DT/FADE_SECONDS per frame', () => {
   // Player CA at (300, 450) pulses once; a red SS (detectRange 0: seen only within CLOSE_RANGE, by radar or
-  // after it launches) sits 450 away, inside the radar range 600 and beyond its torpedo range 400. The SS
-  // never launches (asserted), so the pulse is the only way to see it.
+  // after it launches) sits 450 away, inside the radar range (750 since C1.7) and beyond its torpedo range 400.
+  // The SS never launches (asserted), so the pulse is the only way to see it.
   const { state: st } = findMatch({ playerClass: 'CA', difficulty: 'officer' }, (s) => reds(s).some((r) => r.cls === 'SS'));
   const S = reds(st).find((r) => r.cls === 'SS');
   isolate(st, [0, S.id]);
@@ -93,7 +94,7 @@ test('B0 R3 a radar pulse lasts exactly 3 s (180 frames) for every start frame F
   const fire = () => ({ gear: 0, rudder: 0, fireAt: null, fireForward: false, special: true });
   const { problems, fullChecks } = scan(st, RADAR_FRAMES, fire, (s) => vis(s, 'green', S.id), hold);
   assert.deepEqual(problems, []);
-  assert.equal(fullChecks, LAST - RADAR_FRAMES - 1, 'every start frame with F + 181 <= 14400 must be checked in full');
+  assert.equal(fullChecks, LAST - RADAR_FRAMES - 1, `every start frame with F + ${RADAR_FRAMES + 1} <= 14400 must be checked in full`);
 });
 
 test('B0 R3 control: without the shot or the pulse the scenario ships stay unseen (no other visibility source)', () => {

@@ -19,6 +19,7 @@ import assert from 'node:assert/strict';
 import { openDebug, closeAll, naval, getState, touchScreen, sizeName, replay, wrapAngle, sleep, IDLE, E, CDP_SKIP } from './helpers/browser.mjs';
 import { INTERACTION, SIZE_CONCURRENCY } from './helpers/devices.mjs';
 import { centreOf } from './helpers/touch.mjs';
+import { tapAim } from './helpers/c2.mjs';
 
 const RANGE = E.SHIP_SPECS.DD.gun.range;
 const EXACT = 1e-6;
@@ -44,11 +45,13 @@ async function setup(size) {
 }
 
 // One frame; the player's new shells against a replay that fires at `angle`.
+// v26 (C plan v3.9 C2.11): `angle` may also be a fireAt point (a tap with a target fires at autoTarget's aimPoint;
+// helpers/c2.mjs tapAim returns that point, or the angle when there is no target).
 async function fireCheck(page, before, angle, tol) {
   const p = before.ships[0];
   await naval(page, 'advance', 1);
   const s = await getState(page);
-  const want = replay(before, 1, { ...IDLE, fireAt: { x: p.x + Math.cos(angle) * RANGE, y: p.y + Math.sin(angle) * RANGE } });
+  const want = replay(before, 1, { ...IDLE, fireAt: typeof angle === 'number' ? { x: p.x + Math.cos(angle) * RANGE, y: p.y + Math.sin(angle) * RANGE } : angle });
   const got = s.shells.filter((x) => x.sourceId === 0);
   const exp = want.shells.filter((x) => x.sourceId === 0);
   const out = [];
@@ -82,7 +85,7 @@ describe('B3 4.8 / review round 1 fire key rules (DD, frozen, CDP touch)', { con
           await touch.end();
           const ms = Date.now() - t0;
           await frames(page);
-          const p = await fireCheck(page, before, before.ships[0].heading, EXACT);
+          const p = await fireCheck(page, before, tapAim(before, before.ships[0].heading), EXACT); // v26: C2.11
           assert.deepEqual(p, [], `tap at ${r0} px sliding to ${r0 - 4} px (${ms} ms; B plan 4.8 item 1: a quick tap always fires)`);
           const a = await aim(page);
           assert.equal(a.follow, true, `getAim().follow after the tap at ${r0} px`);
@@ -183,8 +186,8 @@ describe('B3 4.8 / review round 1 fire key rules (DD, frozen, CDP touch)', { con
         const mid = await aiming(page);
         await touch.end();
         await frames(page);
-        let p = await fireCheck(page, before, before.ships[0].heading, EXACT);
-        assert.deepEqual(p, [], 'moved 8 px from the touch-down point: a tap must fire along the bow');
+        let p = await fireCheck(page, before, tapAim(before, before.ships[0].heading), EXACT); // v26: C2.11
+        assert.deepEqual(p, [], 'moved 8 px from the touch-down point: a tap must fire along the bow (v26: or at the autoTarget aimPoint)');
         const a = await aim(page);
         assert.equal(a.follow, true, 'getAim().follow after the 8 px tap');
         await reloadOut(page);

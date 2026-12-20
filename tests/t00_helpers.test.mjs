@@ -69,8 +69,8 @@ test('helper: static server serves files, 404s unknown paths and refuses travers
 test('fixture: copy.json has the plan 4.1 shape and counts', () => {
   const c = loadCopy();
   // copy v4 (plan v2-6 section 1, user decision 2026-12-15 08:55)
-  assert.equal(c.source.sha256, '5ec735d620d877f56bfb68b61494072e36b33def39ad50d90bf42edb891683f8');
-  assert.deepEqual(c.projects.map((p) => p.slug), ['portfolio-assistant', 'scheduling-gym', 'forecasting-patient-volumes']);
+  assert.equal(c.source.sha256, '704a427769a441a4bda93693dc34a7d2ac383a060e53ea79059ec592aaae56c6');
+  assert.deepEqual(c.projects.map((p) => p.slug), ['portfolio-assistant', 'appointment-scheduling', 'forecasting-patient-volumes']);
   assert.deepEqual(c.moreProjects.map((p) => p.slug), ['sunnybrook-simulation', 'waste-classification']);
   // [R19, user-approved 2026-12-15 09:06] the first hero button text is "Resume" (copy v4 said "Resume (PDF)").
   assert.deepEqual(c.hero.buttons, ['Resume', 'LinkedIn', 'GitHub', 'Email']);
@@ -78,7 +78,7 @@ test('fixture: copy.json has the plan 4.1 shape and counts', () => {
   assert.ok(c.moreProjects.every((p) => p.tags.length === 0));
   assert.deepEqual(
     [c.hero.lines.length, ...c.projects.map((p) => p.lines.length), ...c.moreProjects.map((p) => p.lines.length), c.experience.lines.length, c.education.lines.length, c.skills.lines.length, c.footer.lines.length],
-    [4, 6, 7, 5, 4, 5, 4, 7, 2, 2], // v4: portfolio-assistant 3 bullets (was 4), sunnybrook-simulation 2 (was 3)
+    [4, 6, 7, 6, 4, 5, 4, 7, 2, 2], // v4: portfolio-assistant 3 bullets (was 4), sunnybrook-simulation 2 (was 3)
   );
   const all = allExpectedLines(c).map((x) => x.line);
   assert.ok(all.every((l) => l === normalize(l) && l.length > 0), 'every expected line is already normalized and non-empty');

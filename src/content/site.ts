@@ -181,26 +181,26 @@ const content = {
         summary: "A conversational assistant that helps Canadian-dollar investors build a stock-and-ETF portfolio. A language model gathers the client's information for the client to confirm, and a fixed Python pipeline then computes the portfolio and checks the resulting figures.",
         bullets: [
           "Led a six-person team and designed the LLM conversation layer that extracts each client's budget, timeline, constraints and risk tolerance, feeding a fixed Python pipeline that computes and checks the portfolio.",
-          "Evaluated the assistant on 20 clients per setting, reaching 20/20 correct recommend/clarify/decline calls vs. 6/20 with data only and 5/20 without tools and passing 550/550 number checks.",
+          "Evaluated the assistant on 20 test clients per setting, where it correctly chose to recommend, clarify or decline for 20/20 vs. 6/20 with data only and 5/20 without tools. It passed 550/550 portfolio number checks.",
           "Designed an error-injection test with GPT-planted errors, confirming that the number checks caught all 5."
         ]
       },
       {
-        slug: "scheduling-gym",
-        title: "Appointment Scheduling Gym",
-        details: "Sep 2025 – May 2026 · Supervised by Prof. Vahid Sarhangian, University of Toronto",
+        slug: "appointment-scheduling",
+        title: "Stochastic Appointment Scheduling",
+        details: "Sep 2025 – Jun 2026 · University of Toronto, supervised by Prof. Vahid Sarhangian",
         tags: [
-          "Markov decision processes",
-          "Approximate dynamic programming",
           "Simulation",
+          "Optimization",
+          "Healthcare operations",
           "Python"
         ],
-        summary: "A simulation and benchmarking environment for multi-priority healthcare appointment scheduling, used to compare scheduling policies on cost, lateness, utilization and overtime.",
+        summary: "A comparison of three ways to book patients of different urgency into a clinic's limited daily capacity, weighing modeled cost, timeliness and utilization.",
         bullets: [
-          "Built a gym-style Python simulation environment for multi-priority healthcare appointment scheduling by modeling it as a discounted infinite-horizon Markov decision process with overtime and patient diversion.",
-          "Compared booking-limit, approximate policy iteration and approximate linear programming (ALP) policies in 10 paired runs, where ALP cut mean discounted cost by 65% and lateness from 98.5% to 12.6% vs. booking limits.",
-          "Found a timeliness trade-off as ALP cut utilization from 99% to 69% and sent 32% of demand to overtime.",
-          "Validated the ALP implementation by replicating Patrick et al.'s ALP-based multi-priority scheduling policy over 10 runs of 20K days including a 5K-day warm-up, reaching 99.17% utilization vs. the published 99.05%."
+          "Compared a booking-limit rule, a simulation-based learning policy and an optimization-based policy for booking patients of different urgency in a Python clinic simulation, finding that none wins on every metric.",
+          "Reproduced a published multi-priority scheduling policy in a separate benchmark, reaching 99.17% utilization vs. the published 99.05% over 10 runs of 20K simulated days each, with the first 5K as warm-up.",
+          "In a reduced-scale simulation, the optimization-based policy cut the share of patients booked past their target wait from 98.5% to 12.6% and the modeled cost by an average of 65% vs. the booking-limit rule over 10 paired runs.",
+          "Found the optimization-based policy leaned on overtime, using 69% of regular capacity vs. 99% under booking limits."
         ]
       },
       {
@@ -213,10 +213,11 @@ const content = {
           "Healthcare operations",
           "Python"
         ],
-        summary: "A discrete-event simulation that forecasts daily patient volumes across five radiotherapy pretreatment stages at Princess Margaret Cancer Centre.",
+        summary: "A discrete-event simulation that forecasts daily patient volumes across five stages of radiotherapy care at Princess Margaret Cancer Centre.",
         bullets: [
-          "Led a three-person team and built the Python discrete-event simulation, integrating teammates' Poisson regression and trajectory-sampling models to forecast daily volumes for five stages over 7- and 14-day windows.",
-          "Validated forecasts on the held-out last 20% of 480 days, reaching treatment-stage MAPE of 1.41% for 7-day and 8.34% for 14-day forecasts."
+          "Led a three-person team and built a simulation model to forecast patient volumes across five radiotherapy stages over 7- and 14-day windows to support staffing and equipment planning.",
+          "Integrated teammates' Poisson regression of referral arrivals with resampled historical patient pathways in the Python discrete-event simulation to produce daily stage volumes.",
+          "Validated the forecasts on held-out patient counts from Dec 2021 to Apr 2022, reaching a treatment-stage mean absolute percentage error of 1.41% for 7-day and 8.34% for 14-day forecasts."
         ]
       }
     ]
@@ -254,10 +255,10 @@ const content = {
   experience: {
     heading: "Experience",
     role: "Research Intern",
-    org: dated("Institute of Automation, Chinese Academy of Sciences · Beijing, China · Jun 2023 – Sep 2023"),
+    org: dated("Institute of Automation, Chinese Academy of Sciences · Beijing, China · May 2023 – Aug 2023"),
     bullets: [
-      "Built an anomaly dataset for detector training by labeling anomalous events in 1,000+ highway camera videos.",
-      "Applied real-time optical-flow video stabilization using OpenCV and VidStab to clean input for anomaly detection."
+      "Built an anomaly dataset by labeling anomalous events in 1,000+ highway camera videos, later used to train highway cameras to detect them.",
+      "Used optical flow in OpenCV and VidStab to stabilize highway footage in real time for anomaly detection."
     ]
   },
   education: {
@@ -279,7 +280,7 @@ const content = {
   skills: {
     heading: "Skills",
     items: [
-      skill("Software: Python, R, Java, MATLAB, Simio, MS Excel"),
+      skill("Software: Python, R, Java, MATLAB, Simio, MS Excel, SQL"),
       skill("Libraries: NumPy, pandas, SciPy, statsmodels, scikit-learn, PyTorch, torchvision, SimPy, OpenCV, Matplotlib")
     ]
   },

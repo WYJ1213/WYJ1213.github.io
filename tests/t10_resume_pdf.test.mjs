@@ -7,7 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { ROOT, OUT, requireOut } from './helpers/site.mjs';
 
-const SHA = 'f76690d277648d1c21a0742634bbe6a26574642ee49d87f35b7bd775ad73d0c1';
+const SHA = 'b2122fd8ed713b16f3c26189ae8e22053f5a5378a59a3d477c7d709a6e5cae6a';
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
 test('T10 public/Yanjie_Wen_Resume.pdf sha256 matches the plan', () => {

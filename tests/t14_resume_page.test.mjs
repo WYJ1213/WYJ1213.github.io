@@ -19,7 +19,7 @@ after(() => site.close());
 const R = copy.resumePage;
 const PDF = '/Yanjie_Wen_Resume.pdf';
 // v4 preview (plan v2-6 section 1, user decision 2026-12-15 08:55; the earlier preview is void).
-const PREVIEW_SHA = '1a705598d34d73ceff1972f48617b806c25545c43506d813aa62749bb8e363ec';
+const PREVIEW_SHA = '0a554c444f0c8f9e55239ed631ab0e0d2b81f4ae484ec606c7a550427f6c0901';
 const DEGREE = copy.hero.lines[1];
 const SEARCH = copy.hero.lines[3];
 const SOFTWARE = copy.skills.lines[0];
@@ -31,7 +31,7 @@ test('T14 fixture sanity: the reused lines are the hero degree line, the looking
   assert.ok(SEARCH.startsWith('I am looking for'), SEARCH);
   assert.ok(SOFTWARE.startsWith('Software: '), SOFTWARE);
   assert.equal(WORK_WITH, SOFTWARE.slice('Software: '.length), 'Work with content is the list after the colon (plan 4.1)');
-  assert.equal(WORK_WITH, 'Python, R, Java, MATLAB, Simio, MS Excel');
+  assert.equal(WORK_WITH, 'Python, R, Java, MATLAB, Simio, MS Excel, SQL');
   assert.deepEqual(RESUME_LINES, [R.heading, R.subtitle, R.download, R.openPdf, R.cards[0].title, DEGREE, R.cards[1].title, SEARCH, R.cards[2].title, WORK_WITH]);
 });
 

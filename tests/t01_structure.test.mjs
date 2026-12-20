@@ -18,7 +18,7 @@ const SECTIONS = [
   { id: 'skills', tag: 'section', title: copy.sectionTitles.skills },
   { id: 'contact', tag: 'footer' },
 ];
-const FEATURED = ['portfolio-assistant', 'scheduling-gym', 'forecasting-patient-volumes'];
+const FEATURED = ['portfolio-assistant', 'appointment-scheduling', 'forecasting-patient-volumes'];
 const MORE = ['sunnybrook-simulation', 'waste-classification'];
 
 const reports = {};

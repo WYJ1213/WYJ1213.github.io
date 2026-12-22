@@ -1,7 +1,7 @@
 {
   "source": {
-    "copyVersion": "v5",
-    "sha256": "704a427769a441a4bda93693dc34a7d2ac383a060e53ea79059ec592aaae56c6",
+    "copyVersion": "v6",
+    "sha256": "595ed425aeecbe8e05e9692dd6f2ea1b77600662f5b51266a5cf21c3b51380cd",
     "planVersion": "plan v6 (v1 groups, copy v4 per plan v2-6 section 1, user decision 2026-12-15 08:55); plan v2-6 section 4.1 (v2 groups)",
     "rules": "plan v4 section 4.1"
   },
@@ -86,12 +86,12 @@
         "A discrete-event simulation that forecasts daily patient volumes across five stages of radiotherapy care at Princess Margaret Cancer Centre.",
         "Led a three-person team and built a simulation model to forecast patient volumes across five radiotherapy stages over 7- and 14-day windows to support staffing and equipment planning.",
         "Integrated teammates' Poisson regression of referral arrivals with resampled historical patient pathways in the Python discrete-event simulation to produce daily stage volumes.",
-        "Validated the forecasts on held-out patient counts from Dec 2021 to Apr 2022, reaching a treatment-stage mean absolute percentage error of 1.41% for 7-day and 8.34% for 14-day forecasts."
+        "Compared the forecasts with actual patient counts from Dec 2021 to Apr 2022, reaching a treatment-stage mean absolute percentage error of 1.41% for 7-day and 8.34% for 14-day forecasts."
       ],
       "bullets": [
         "Led a three-person team and built a simulation model to forecast patient volumes across five radiotherapy stages over 7- and 14-day windows to support staffing and equipment planning.",
         "Integrated teammates' Poisson regression of referral arrivals with resampled historical patient pathways in the Python discrete-event simulation to produce daily stage volumes.",
-        "Validated the forecasts on held-out patient counts from Dec 2021 to Apr 2022, reaching a treatment-stage mean absolute percentage error of 1.41% for 7-day and 8.34% for 14-day forecasts."
+        "Compared the forecasts with actual patient counts from Dec 2021 to Apr 2022, reaching a treatment-stage mean absolute percentage error of 1.41% for 7-day and 8.34% for 14-day forecasts."
       ],
       "tags": [
         "Discrete-event simulation",
@@ -157,7 +157,7 @@
   "skills": {
     "lines": [
       "Software: Python, R, Java, MATLAB, Simio, MS Excel, SQL",
-      "Libraries: NumPy, pandas, SciPy, statsmodels, scikit-learn, PyTorch, torchvision, SimPy, OpenCV, Matplotlib"
+      "Libraries: NumPy, pandas, SciPy, statsmodels, scikit-learn, PyTorch, torchvision, OpenCV, Matplotlib"
     ]
   },
   "footer": {

@@ -69,7 +69,7 @@ test('helper: static server serves files, 404s unknown paths and refuses travers
 test('fixture: copy.json has the plan 4.1 shape and counts', () => {
   const c = loadCopy();
   // copy v4 (plan v2-6 section 1, user decision 2026-12-15 08:55)
-  assert.equal(c.source.sha256, '704a427769a441a4bda93693dc34a7d2ac383a060e53ea79059ec592aaae56c6');
+  assert.equal(c.source.sha256, '595ed425aeecbe8e05e9692dd6f2ea1b77600662f5b51266a5cf21c3b51380cd');
   assert.deepEqual(c.projects.map((p) => p.slug), ['portfolio-assistant', 'appointment-scheduling', 'forecasting-patient-volumes']);
   assert.deepEqual(c.moreProjects.map((p) => p.slug), ['sunnybrook-simulation', 'waste-classification']);
   // [R19, user-approved 2026-12-15 09:06] the first hero button text is "Resume" (copy v4 said "Resume (PDF)").

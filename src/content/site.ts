@@ -217,7 +217,7 @@ const content = {
         bullets: [
           "Led a three-person team and built a simulation model to forecast patient volumes across five radiotherapy stages over 7- and 14-day windows to support staffing and equipment planning.",
           "Integrated teammates' Poisson regression of referral arrivals with resampled historical patient pathways in the Python discrete-event simulation to produce daily stage volumes.",
-          "Validated the forecasts on held-out patient counts from Dec 2021 to Apr 2022, reaching a treatment-stage mean absolute percentage error of 1.41% for 7-day and 8.34% for 14-day forecasts."
+          "Compared the forecasts with actual patient counts from Dec 2021 to Apr 2022, reaching a treatment-stage mean absolute percentage error of 1.41% for 7-day and 8.34% for 14-day forecasts."
         ]
       }
     ]
@@ -281,7 +281,7 @@ const content = {
     heading: "Skills",
     items: [
       skill("Software: Python, R, Java, MATLAB, Simio, MS Excel, SQL"),
-      skill("Libraries: NumPy, pandas, SciPy, statsmodels, scikit-learn, PyTorch, torchvision, SimPy, OpenCV, Matplotlib")
+      skill("Libraries: NumPy, pandas, SciPy, statsmodels, scikit-learn, PyTorch, torchvision, OpenCV, Matplotlib")
     ]
   },
   footer: {

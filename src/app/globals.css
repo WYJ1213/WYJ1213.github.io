@@ -97,6 +97,8 @@ nav .routes a { display: flex; align-items: center; min-height: 32px; }
 nav .brand { font-weight: 700; }
 #not-found-page { min-height: calc(100svh - 100px); padding: 48px 0; }
 #not-found-page h1 { font-size: clamp(36px,5vw,56px); }
+#not-found-page .ghost { background: #0B1726cc; }
+#not-found-page .ghost:hover { background: #122B41d1; }
 /* Portrait and introduction */
 .hero {
   display: grid;

@@ -3,10 +3,12 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { createRadar } from "@/lib/radar";
+import { exposedText } from "@/lib/exposedText";
 
 export function Radar() {
   const ref = useRef<HTMLCanvasElement>(null);
   const pathname = usePathname();
+  const texts = useRef<Set<Element>>(new Set());
   const redraw = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -33,7 +35,12 @@ export function Radar() {
       const cy = width >= 820 && port ? Math.max(y, port.top + port.height / 2) : y;
       const dt = previous ? Math.min(0.05, Math.max(0, time - previous) / 1000) : 0;
       previous = time;
-      render(width, height, x, cy, motion.matches, dt);
+      const boxes: DOMRect[] = [];
+      for (const el of texts.current) {
+        if (el.isConnected) boxes.push(el.getBoundingClientRect());
+        else texts.current.delete(el);
+      }
+      render(width, height, x, cy, motion.matches, dt, boxes);
       canvas.dataset.cx = String(Math.round(x));
       canvas.dataset.cy = String(Math.round(cy));
       canvas.dataset.frames = String(++frames);
@@ -76,7 +83,18 @@ export function Radar() {
   }, []);
 
   useEffect(() => {
+    texts.current = exposedText();
     redraw.current();
+    // Static frames have no animation loop to pick up a late font swap.
+    if (document.fonts.status !== "loading") return;
+    let cancelled = false;
+    void document.fonts.ready.then(() => {
+      if (!cancelled && matchMedia("(prefers-reduced-motion: reduce)").matches) redraw.current();
+    });
+    return () => { cancelled = true; };
+  }, [pathname]);
+
+  useEffect(() => {
     const canvas = ref.current!;
     const hero = document.getElementById("hero");
     if (pathname !== "/" || !hero) return;

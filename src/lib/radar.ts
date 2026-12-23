@@ -105,7 +105,12 @@ function pick(): Kind {
 const pos = (b: Ship) => ({ x: b.d * Math.cos(b.a), y: b.d * Math.sin(b.a) });
 const SPEED = .9;
 
-export function createRadar(cx: CanvasRenderingContext2D) {
+// Moving parts fade to this share of their strength behind text, with a soft edge of FEATHER px.
+const DIM = .1, PAD = 3, FEATHER = 28, STEPS = 12;
+
+export function createRadar(base: CanvasRenderingContext2D) {
+  // Beam, ships and effects are drawn on their own layer so that only they are dimmed behind text.
+  const cx = document.createElement("canvas").getContext("2d")!;
   const ships: Ship[] = [];
   const effects: Effect[] = [];
   const center = { x: 0, y: 0 };
@@ -362,7 +367,25 @@ export function createRadar(cx: CanvasRenderingContext2D) {
     cx.globalAlpha = 1;
   }
 
-  return function render(width: number, height: number, x: number, cy: number, still: boolean, dt: number) {
+  // Nested rounded boxes, each erasing a little, add up to DIM over the text and fade out around it.
+  function dim(texts: Iterable<DOMRect>) {
+    cx.save();
+    cx.globalCompositeOperation = "destination-out";
+    cx.fillStyle = "#000";
+    cx.globalAlpha = 1 - DIM ** (1 / STEPS);
+    for (const r of texts) {
+      if (!r.width || !r.height || r.bottom < -FEATHER || r.top > viewportHeight + FEATHER) continue;
+      for (let i = 0; i < STEPS; i++) {
+        const grow = PAD + FEATHER * i / (STEPS - 1);
+        cx.beginPath();
+        cx.roundRect(r.left - grow, r.top - grow, r.width + grow * 2, r.height + grow * 2, grow);
+        cx.fill();
+      }
+    }
+    cx.restore();
+  }
+
+  return function render(width: number, height: number, x: number, cy: number, still: boolean, dt: number, texts: Iterable<DOMRect> = []) {
     // Compare with the last generation so gradual resizes also cross the threshold.
     const resized = viewportWidth !== width || Math.abs(height - spawnHeight) > 120;
     viewportWidth = width;
@@ -372,41 +395,48 @@ export function createRadar(cx: CanvasRenderingContext2D) {
     radius = Math.hypot(Math.max(center.x, viewportWidth - center.x), Math.max(cy, viewportHeight - cy)) * .92;
     if (resized) {
       spawnHeight = height;
-      cx.canvas.dataset.respawns = String(++respawns);
+      base.canvas.dataset.respawns = String(++respawns);
       ships.length = effects.length = 0;
       for (let i = 0; i < 12; i++)
         spawn();
     }
-    cx.clearRect(0, 0, viewportWidth, viewportHeight);
-    const g = cx.createRadialGradient(center.x, cy, 0, center.x, cy, radius);
+    base.clearRect(0, 0, viewportWidth, viewportHeight);
+    const g = base.createRadialGradient(center.x, cy, 0, center.x, cy, radius);
     g.addColorStop(0, '#0E2A44');
     g.addColorStop(1, '#0B1726');
-    cx.fillStyle = g;
-    cx.fillRect(0, 0, viewportWidth, viewportHeight);
-    cx.strokeStyle = '#3FB8FF';
-    cx.lineWidth = 1;
+    base.fillStyle = g;
+    base.fillRect(0, 0, viewportWidth, viewportHeight);
+    base.strokeStyle = '#3FB8FF';
+    base.lineWidth = 1;
     for (let k = 1; k <= 6; k++) {
-      cx.globalAlpha = k % 2 ? .32 : .18;
-      cx.beginPath();
-      cx.arc(center.x, cy, radius * k / 6, 0, Math.PI * 2);
-      cx.stroke();
+      base.globalAlpha = k % 2 ? .32 : .18;
+      base.beginPath();
+      base.arc(center.x, cy, radius * k / 6, 0, Math.PI * 2);
+      base.stroke();
     }
-    cx.globalAlpha = .12;
+    base.globalAlpha = .12;
     for (let k = 0; k < 12; k++) {
       const a = k * Math.PI / 6;
-      cx.beginPath();
-      cx.moveTo(center.x, cy);
-      cx.lineTo(center.x + radius * Math.cos(a), cy + radius * Math.sin(a));
-      cx.stroke();
+      base.beginPath();
+      base.moveTo(center.x, cy);
+      base.lineTo(center.x + radius * Math.cos(a), cy + radius * Math.sin(a));
+      base.stroke();
     }
-    cx.globalAlpha = .3;
+    base.globalAlpha = .3;
     for (let k = 0; k < 72; k++) {
       const a = k * Math.PI / 36, r1 = radius * .995, r0 = r1 - (k % 6 ? 6 : 14);
-      cx.beginPath();
-      cx.moveTo(center.x + r0 * Math.cos(a), cy + r0 * Math.sin(a));
-      cx.lineTo(center.x + r1 * Math.cos(a), cy + r1 * Math.sin(a));
-      cx.stroke();
+      base.beginPath();
+      base.moveTo(center.x + r0 * Math.cos(a), cy + r0 * Math.sin(a));
+      base.lineTo(center.x + r1 * Math.cos(a), cy + r1 * Math.sin(a));
+      base.stroke();
     }
+    base.globalAlpha = 1;
+    if (cx.canvas.width !== base.canvas.width || cx.canvas.height !== base.canvas.height) {
+      cx.canvas.width = base.canvas.width;
+      cx.canvas.height = base.canvas.height;
+    }
+    cx.setTransform(base.getTransform());
+    cx.clearRect(0, 0, viewportWidth, viewportHeight);
     if (!still) {
       sweep = (sweep + SPEED * dt) % (Math.PI * 2);
       // trail behind the sweep line
@@ -509,5 +539,10 @@ export function createRadar(cx: CanvasRenderingContext2D) {
     if (!still)
       drawEffects(dt, cy);
     cx.globalAlpha = 1;
+    dim(texts);
+    base.save();
+    base.setTransform(1, 0, 0, 1, 0, 0);
+    base.drawImage(cx.canvas, 0, 0);
+    base.restore();
   };
 }
